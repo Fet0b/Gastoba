@@ -106,6 +106,7 @@ class SincronizarContasBancarias:
             return 1
         hoje = hoje_no_fuso_do_negocio(self._relogio.agora())
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             anteriores = {e.id_externo: e for e in uow.investimentos.listar(usuario_id)}
             for posicao in posicoes:
                 anterior = anteriores.get(posicao.id_externo)
@@ -132,6 +133,7 @@ class SincronizarContasBancarias:
             return 1
         agora = self._relogio.agora()
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             posicao = next(
                 (
                     i
@@ -281,6 +283,8 @@ class SincronizarContasBancarias:
         externas = self._provedor.listar_transacoes(externa.id_externo, desde)
         novas = falhas = 0
         with self._unidade_de_trabalho as uow:
+            # Só depois do provedor: a trava não espera a rede.
+            uow.usuarios.bloquear(usuario_id)
             for transacao in externas:
                 try:
                     candidata = TransacaoImportada(

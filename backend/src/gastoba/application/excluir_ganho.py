@@ -20,6 +20,7 @@ class ExcluirGanho:
         ela continua aceita: reabri-la deixaria essas partes contadas duas vezes num novo aceite.
         """
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             ganho = uow.ganhos.obter(usuario_id, ganho_id)
             if ganho is None:
                 raise GanhoNaoEncontrado("Ganho não encontrado.")

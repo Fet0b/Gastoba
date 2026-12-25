@@ -47,6 +47,14 @@ from gastoba.domain.usuario import Usuario
 
 
 class RepositorioDeUsuarios(Protocol):
+    def bloquear(self, usuario_id: UUID) -> None:
+        """Serializa as escritas da pessoa até o fim da unidade de trabalho.
+
+        Chame antes da primeira leitura: o que se lê depois não muda por outra requisição.
+        Não segure a trava durante trabalho lento (hash de senha, chamada ao provedor).
+        """
+        ...
+
     def obter(self, id: UUID) -> Usuario | None: ...
 
     def garantir(self, usuario: Usuario) -> None:
@@ -308,7 +316,12 @@ class RepositorioDeTransacoesImportadas(Protocol):
         """Do usuário no estado dado, por data decrescente e, no empate, por id."""
         ...
 
-    def atualizar_estado(self, transacao: TransacaoImportada) -> None: ...
+    def atualizar_estado(self, transacao: TransacaoImportada) -> None:
+        """Grava o estado e o motivo da transação lida (ou adicionada) nesta unidade de trabalho.
+
+        ``TransacaoJaTratada`` se outra requisição mudou o estado depois da leitura.
+        """
+        ...
 
     def data_mais_recente(self, conta_id: UUID) -> date | None:
         """A data da transação mais recente já importada para a conta, em qualquer estado."""

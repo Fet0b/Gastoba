@@ -102,6 +102,7 @@ class DesfazerClassificacaoImportada:
         versao_esperada: str | None = None,
     ):
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             return desfazer_sem_confirmar(
                 uow,
                 usuario_id,

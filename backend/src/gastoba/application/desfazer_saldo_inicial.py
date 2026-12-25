@@ -21,6 +21,7 @@ class DesfazerSaldoInicial:
         Recusa se alguma destinação já não tem o valor (uma realocação ou um resgate o usou).
         """
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             movimento = uow.movimentos_de_investimento.obter(usuario_id, movimento_id)
             if movimento is None:
                 raise MovimentoDeInvestimentoNaoEncontrado("Movimento não encontrado.")

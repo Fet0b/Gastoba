@@ -36,6 +36,8 @@ class AceitarTransacoesImportadasEmLote:
                 f"Escolha de 1 a {LIMITE_DO_LOTE} transações para aceitar de uma vez."
             )
         with self._unidade_de_trabalho as uow:
+            if como_investimento:
+                uow.usuarios.bloquear(usuario_id)
             for transacao_id in transacao_ids:
                 transacao = uow.transacoes_importadas.obter(usuario_id, transacao_id)
                 if transacao is not None and transacao.sentido != SentidoDaTransacao.SAIDA:

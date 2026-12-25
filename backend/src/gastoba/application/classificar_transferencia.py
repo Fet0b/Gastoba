@@ -54,9 +54,11 @@ class ClassificarTransferencia:
             t = obter_ponta(uow, usuario_id, transacao_id)
             par = obter_ponta(uow, usuario_id, par_transacao_id) if par_transacao_id else None
             transferencia = montar_transferencia(uow, usuario_id, t, conta_contraparte_id, par)
-            uow.transferencias.salvar(transferencia)
+            # As pontas antes do vínculo: perder para outra requisição é "já tratada" (409), não
+            # a violação do índice único da transferência.
             for ponta in (t, par):
                 if ponta:
                     aceitar_ponta(uow, ponta)
+            uow.transferencias.salvar(transferencia)
             uow.commit()
             return transferencia

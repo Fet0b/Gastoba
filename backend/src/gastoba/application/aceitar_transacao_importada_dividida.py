@@ -58,6 +58,8 @@ class AceitarTransacaoImportadaDividida:
         zero centavo é descartada. Tudo ou nada; o saldo de conta importada não muda.
         """
         with self._unidade_de_trabalho as uow:
+            if any(parte.como_investimento for parte in partes):
+                uow.usuarios.bloquear(usuario_id)
             transacao = uow.transacoes_importadas.obter(usuario_id, transacao_id)
             if transacao is None:
                 raise TransacaoImportadaNaoEncontrada("Transação importada não encontrada.")

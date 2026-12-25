@@ -18,6 +18,7 @@ class CompletarParDaTransferencia:
         self, usuario_id: UUID, transferencia_id: UUID, transacao_id: UUID
     ) -> TransferenciaEntreContas:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             anterior = uow.transferencias.obter(usuario_id, transferencia_id)
             if anterior is None or not anterior.ativa:
                 raise TransacaoImportadaInvalida("Transferência ativa não encontrada.")

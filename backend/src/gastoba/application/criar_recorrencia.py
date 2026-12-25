@@ -44,6 +44,7 @@ class CriarRecorrencia:
         if categoria is not None:
             exigir_categoria_ativa(categoria)
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             if uow.contas.obter(usuario_id, conta_id) is None:
                 raise ContaNaoEncontrada("Conta não encontrada.")
             recorrencia = Recorrencia(

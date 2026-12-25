@@ -102,6 +102,9 @@ class RepositorioDeUsuariosEmMemoria:
     def __init__(self, estado: EstadoEmMemoria) -> None:
         self._estado = estado
 
+    def bloquear(self, usuario_id: UUID) -> None:
+        pass
+
     def obter(self, id: UUID) -> Usuario | None:
         usuario = self._estado.usuarios.get(id)
         return copy.deepcopy(usuario)

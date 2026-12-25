@@ -2,8 +2,9 @@ from datetime import date
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import sessionmaker
 
 from gastoba.domain.categoria import CategoriaDoGasto
 from gastoba.domain.conta import Conta, OrigemDaConta
@@ -33,6 +34,23 @@ def usuario(uow):
         uow.usuarios.garantir(usuario)
         uow.commit()
     return usuario
+
+
+def test_bloquear_a_pessoa_reserva_a_escrita_antes_de_qualquer_leitura(
+    fabrica_de_sessoes, uow, usuario
+):
+    url = fabrica_de_sessoes.kw["bind"].url
+    # Sem espera: quem encontra a trava ocupada falha na hora.
+    sem_espera = create_engine(url, connect_args={"timeout": 0})
+    outra = UnidadeDeTrabalhoSqlAlchemy(sessionmaker(bind=sem_espera))
+
+    with uow:
+        uow.usuarios.bloquear(usuario.id)
+        with outra, pytest.raises(OperationalError):
+            outra.usuarios.bloquear(usuario.id)
+    with outra:
+        outra.usuarios.bloquear(usuario.id)
+    sem_espera.dispose()
 
 
 def criar_conta(uow, usuario_id, nome="Carteira", saldo=None):

@@ -38,8 +38,7 @@ class AssociarCompraADestinacao:
         movimento_id: UUID | None = None,
     ) -> CoberturaDeCompra:
         with self._unidade_de_trabalho as uow:
-            if movimento_id is not None:
-                uow.reaplicacoes_de_resgates.bloquear(usuario_id)
+            uow.usuarios.bloquear(usuario_id)
             gasto = uow.gastos.obter(usuario_id, gasto_id)
             if gasto is None:
                 raise GastoNaoEncontrado("Gasto não encontrado.")

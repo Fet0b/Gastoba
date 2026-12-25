@@ -16,6 +16,7 @@ class DefinirGuardadoNasMetas:
         """Troca a configuração inteira. Cada caixinha precisa existir no cadastro da pessoa."""
         guardado = GuardadoNasMetas(ativo, tuple(marcacoes))
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             cadastradas = uow.guardado_nas_metas.tags_cadastradas(usuario_id)
             if any(m.tag not in cadastradas for m in guardado.marcacoes):
                 raise GuardadoInvalido("Escolha só caixinhas que existem em Investimentos.")

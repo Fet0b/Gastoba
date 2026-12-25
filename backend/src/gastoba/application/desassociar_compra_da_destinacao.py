@@ -10,6 +10,7 @@ class DesassociarCompraDaDestinacao:
 
     def executar(self, usuario_id: UUID, gasto_id: UUID, cobertura_id: UUID) -> None:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             cobertura = uow.coberturas.obter(usuario_id, cobertura_id)
             if cobertura is None or cobertura.gasto_id != gasto_id:
                 raise CoberturaNaoEncontrada("Cobertura não encontrada.")

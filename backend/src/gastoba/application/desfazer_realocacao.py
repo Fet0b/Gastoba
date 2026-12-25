@@ -23,6 +23,7 @@ class DesfazerRealocacao:
         negativo. A realocação antiga, gravada antes da fração, segue a regra do principal.
         """
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             if uow.investimentos.obter(usuario_id, investimento_id) is None:
                 raise InvestimentoNaoEncontrado("Investimento não encontrado.")
             mudanca = uow.mudancas_de_fracao.obter(usuario_id, realocacao_id)

@@ -57,6 +57,11 @@ class ProcessarRecorrencias:
 
     def _gerar(self, recorrencia: Recorrencia, competencia: Mes, data: date) -> bool:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(recorrencia.usuario_id)
+            # Outra rodada pode ter gerado a competência entre o levantamento e a trava.
+            repositorio = uow.ganhos if recorrencia.tipo is TipoDeRecorrencia.GANHO else uow.gastos
+            if str(competencia) in repositorio.competencias_geradas(recorrencia.id):
+                return False
             conta = uow.contas.obter(recorrencia.usuario_id, recorrencia.conta_id)
             if conta is None:
                 return False

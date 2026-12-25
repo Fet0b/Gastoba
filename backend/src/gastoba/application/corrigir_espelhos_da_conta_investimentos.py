@@ -74,6 +74,7 @@ class CorrigirEspelhosDaContaInvestimentos:
     def executar(self, usuario_id: UUID, *, aplicar: bool) -> RelatorioDosEspelhos:
         relatorio = RelatorioDosEspelhos()
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             # Lista tudo antes de mexer: corrigir muda o estado, e o espelho não conta duas vezes.
             conta_remunerada = NaturezaDoMovimento.CONTA_REMUNERADA
             espelhos = [

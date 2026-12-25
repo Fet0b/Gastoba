@@ -24,6 +24,7 @@ class AssociarMovimentoAoInvestimento:
         Também define as caixinhas de um resgate já ligado a este investimento e sem partes (D4).
         """
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             movimento = uow.movimentos_de_investimento.obter(usuario_id, movimento_id)
             if movimento is None:
                 raise MovimentoDeInvestimentoNaoEncontrado("Movimento não encontrado.")

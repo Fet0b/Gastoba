@@ -34,6 +34,7 @@ class TrocarGastoPelaLigacao:
 
     def executar(self, usuario_id: UUID, transacao_id: UUID) -> LigacaoConfirmada:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             transacao = uow.transacoes_importadas.obter(usuario_id, transacao_id)
             if transacao is None:
                 raise TransacaoImportadaNaoEncontrada("Transação importada não encontrada.")
