@@ -42,3 +42,10 @@ def test_as_imagens_nao_confiam_no_endereco_que_qualquer_um_informa(dockerfile):
     assert "--proxy-headers" in codigo
     assert "--forwarded-allow-ips" not in codigo
     assert "FORWARDED_ALLOW_IPS" not in codigo
+
+
+def test_o_compose_repassa_o_proxy_declarado_e_so_confia_no_loopback_sem_ele():
+    codigo = _sem_comentarios((BACKEND.parent / "compose.yaml").read_text(encoding="utf-8"))
+
+    assert "FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}" in codigo
+    assert re.findall(r'^\s+- "([^"]+:\d+)"', codigo, re.M) == ["127.0.0.1:8000:8000"]
