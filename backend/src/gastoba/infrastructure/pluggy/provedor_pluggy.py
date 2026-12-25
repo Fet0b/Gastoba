@@ -20,6 +20,7 @@ from gastoba.domain.portas import (
     OperacaoExterna,
     TransacaoExterna,
 )
+from gastoba.domain.quantidade_observada import EXPOENTE_MAXIMO
 from gastoba.domain.transacao_importada import SentidoDaTransacao
 
 _registro = logging.getLogger(__name__)
@@ -29,9 +30,6 @@ LIMITE_DE_PAGINAS = 200
 # A chave de API da Pluggy vale 2 horas; renova-se antes, e também ao receber 401.
 VALIDADE_DA_CHAVE_EM_SEGUNDOS = 100 * 60
 TEMPO_LIMITE_EM_SEGUNDOS = 20.0
-
-# Bem acima de qualquer quantia ou quantidade real.
-EXPOENTE_MAXIMO = 100
 
 MENSAGEM_DE_FALHA = "A Pluggy não respondeu como esperado."
 
@@ -171,7 +169,8 @@ class ProvedorPluggy:
                 json=corpo,
                 headers=cabecalhos,
             )
-        except httpx.HTTPError as erro:
+        # ``InvalidURL`` não é ``HTTPError``: um id longo demais do provedor nem vira pedido.
+        except (httpx.HTTPError, httpx.InvalidURL) as erro:
             # Sem `from erro`: o texto do erro pode trazer a URL e os parâmetros.
             raise _falha(caminho, f"rede {type(erro).__name__}") from None
 
@@ -246,6 +245,11 @@ def _decimal(valor: object) -> Decimal | None:
     return numero if abs(numero.adjusted()) <= EXPOENTE_MAXIMO else None
 
 
+def _id_de(valor: object) -> str | None:
+    """O id do provedor; vazio é como ausente, porque o domínio não o aceita."""
+    return valor if isinstance(valor, str) and valor.strip() else None
+
+
 def _avisar_descartes(o_que: str, descartes: Counter[str]) -> None:
     """Descartar nunca é silencioso: só as contagens por motivo vão ao log (Art. IV.3)."""
     if descartes:
@@ -255,10 +259,10 @@ def _avisar_descartes(o_que: str, descartes: Counter[str]) -> None:
 
 def _conta_de(dado: dict[str, Any], descartes: Counter[str]) -> ContaExterna | None:
     """Conta bancária ou cartão em reais; o que não serve é contado em ``descartes``."""
-    id_externo = dado.get("id")
+    id_externo = _id_de(dado.get("id"))
     nome = dado.get("name")
     saldo = _decimal(dado.get("balance"))
-    if not isinstance(id_externo, str) or not isinstance(nome, str) or saldo is None:
+    if id_externo is None or not isinstance(nome, str) or saldo is None:
         descartes["sem_saldo"] += 1
         return None
     if dado.get("currencyCode") != "BRL":
@@ -290,10 +294,10 @@ def _conta_de(dado: dict[str, Any], descartes: Counter[str]) -> ContaExterna | N
 
 def _investimento_de(dado: dict[str, Any], descartes: Counter[str]) -> InvestimentoExterno | None:
     """Posição de investimento em reais; guarda o registro inteiro, nada é jogado fora."""
-    id_externo = dado.get("id")
+    id_externo = _id_de(dado.get("id"))
     nome = dado.get("name")
     tipo = dado.get("type")
-    if not isinstance(id_externo, str) or not isinstance(nome, str) or not isinstance(tipo, str):
+    if id_externo is None or not isinstance(nome, str) or not isinstance(tipo, str):
         descartes["tipo"] += 1
         return None
     saldo = _decimal(dado.get("balance"))
@@ -322,11 +326,11 @@ def _investimento_de(dado: dict[str, Any], descartes: Counter[str]) -> Investime
 
 
 def _operacao_de(dado: dict[str, Any], descartes: Counter[str]) -> OperacaoExterna | None:
-    id_externo = dado.get("id")
+    id_externo = _id_de(dado.get("id"))
     tipo = dado.get("type")
     data = _data_de(dado.get("date"))
     bruto = _decimal(dado.get("amount"))
-    if not isinstance(id_externo, str) or not isinstance(tipo, str) or data is None:
+    if id_externo is None or not isinstance(tipo, str) or data is None:
         descartes["tipo"] += 1
         return None
     if bruto is None:
@@ -389,9 +393,9 @@ def _transacao_de(dado: dict[str, Any], descartes: Counter[str]) -> TransacaoExt
     if dado.get("status") != "POSTED" or dado.get("currencyCode", "BRL") != "BRL":
         return None
     valor = _decimal(dado.get("amount"))
-    identificador = dado.get("providerId") or dado.get("id")
+    identificador = _id_de(dado.get("providerId")) or _id_de(dado.get("id"))
     data = _data_de(dado.get("date"))
-    if valor is None or not isinstance(identificador, str) or data is None:
+    if valor is None or identificador is None or data is None:
         descartes["campos"] += 1
         return None
     if valor == 0:

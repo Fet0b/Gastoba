@@ -299,6 +299,12 @@ def test_usa_o_provider_id_como_identidade_quando_existe(servidor, provedor):
     assert t.id_externo == "nsu-123"
 
 
+def test_provider_id_em_branco_cai_no_id(servidor, provedor):
+    servidor.paginas = [pagina(transacao("uuid-1", providerId="  "))]
+
+    assert [t.id_externo for t in listar(provedor)] == ["uuid-1"]
+
+
 def test_segue_o_cursor_ate_o_fim_com_a_data_inicial(servidor, provedor):
     servidor.paginas = [
         pagina(transacao("a"), proxima=1),
@@ -865,3 +871,33 @@ def test_surrogado_solto_vira_interrogacao_e_o_emoji_continua(servidor, provedor
     [lida] = listar(provedor)
 
     assert lida.descricao == "caf? \U0001f600"
+
+
+@pytest.mark.parametrize("vazio", ["", "  "])
+def test_registro_com_id_vazio_e_descartado_sem_perder_os_bons(servidor, provedor, vazio):
+    conta = {"name": "Corrente", "balance": 1, "currencyCode": "BRL", "type": "BANK"}
+    posicao = {"name": "CDB", "type": "FIXED_INCOME", "balance": 10, "currencyCode": "BRL"}
+    operacao = {"type": "BUY", "amount": 10, "quantity": 1, "date": "2026-10-01"}
+    servidor.contas = {"results": [{**conta, "id": vazio}, {**conta, "id": "boa"}]}
+    servidor.investimentos = {"results": [{**posicao, "id": vazio}, {**posicao, "id": "boa"}]}
+
+    assert [c.id_externo for c in provedor.listar_contas("item")] == ["boa"]
+    assert [i.id_externo for i in provedor.listar_investimentos("item")] == ["boa"]
+    servidor.paginas = [pagina(transacao(id=vazio), transacao(id="boa"))]
+    assert [t.id_externo for t in listar(provedor)] == ["boa"]
+    servidor.corpo_bruto = json.dumps(
+        {"results": [{**operacao, "id": vazio}, {**operacao, "id": "boa"}], "totalPages": 1}
+    ).encode()
+    assert [o.id_externo for o in provedor.listar_operacoes_do_investimento("i1")] == ["boa"]
+
+
+@pytest.mark.parametrize(
+    "pedir",
+    [
+        lambda p, id: p.listar_transacoes(id, date(2026, 10, 1)),
+        lambda p, id: p.listar_operacoes_do_investimento(id),
+    ],
+)
+def test_id_longo_demais_para_a_url_vira_provedor_indisponivel(provedor, pedir):
+    with pytest.raises(ProvedorIndisponivel):
+        pedir(provedor, "x" * 100_000)
