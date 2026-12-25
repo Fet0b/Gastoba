@@ -1,6 +1,9 @@
+import json
 from datetime import date
 from decimal import Decimal
 from uuid import uuid4
+
+import pytest
 
 from gastoba.domain.dinheiro import Dinheiro
 from gastoba.domain.operacao import Operacao, OrigemDaOperacao, TipoDeOperacao
@@ -9,6 +12,7 @@ from gastoba.domain.operacao_da_corretora import (
     inferir_quantidade_faltante,
 )
 from gastoba.domain.portas import OperacaoExterna
+from gastoba.domain.quantidade_observada import quantidade_observada_da_posicao
 
 
 def _externa(quantidade, tipo="BUY"):
@@ -71,3 +75,11 @@ def test_nao_infere_com_mais_de_uma_incerta_sem_observada_ou_resultado_nao_posit
     assert (
         inferir_quantidade_faltante([_operacao(TipoDeOperacao.COMPRA, "2")], Decimal("3")) is None
     )
+
+
+@pytest.mark.parametrize("absurda", ["1e999999999", "1e-999999999"])
+@pytest.mark.parametrize(("tipo", "esperada"), [("EQUITY", None), ("FIXED_INCOME", Decimal(1))])
+def test_quantidade_fora_de_qualquer_faixa_real_e_como_ausente(tipo, esperada, absurda):
+    dados = json.dumps({"quantity": absurda})
+
+    assert quantidade_observada_da_posicao(tipo, Dinheiro(100), dados) == esperada

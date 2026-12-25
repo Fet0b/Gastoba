@@ -3,6 +3,9 @@ from decimal import Decimal, InvalidOperation
 
 from gastoba.domain.dinheiro import Dinheiro
 
+# Bem acima de qualquer quantia ou quantidade real; além disso a própria aritmética estoura.
+EXPOENTE_MAXIMO = 100
+
 
 def quantidade_da_corretora(dados: str) -> Decimal | None:
     """Lê ``quantity`` do registro guardado da Pluggy; ``None`` se não há ou não é número."""
@@ -16,7 +19,9 @@ def quantidade_da_corretora(dados: str) -> Decimal | None:
         quantidade = Decimal(str(bruto))
     except InvalidOperation:
         return None
-    return quantidade if quantidade.is_finite() and quantidade >= 0 else None
+    if not quantidade.is_finite() or abs(quantidade.adjusted()) > EXPOENTE_MAXIMO:
+        return None
+    return quantidade if quantidade >= 0 else None
 
 
 def quantidade_observada_da_posicao(tipo: str, saldo: Dinheiro, dados: str) -> Decimal | None:
