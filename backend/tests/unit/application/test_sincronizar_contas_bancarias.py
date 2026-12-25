@@ -1,4 +1,5 @@
-from datetime import UTC, date, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 from gastoba.application.sincronizar_contas_bancarias import SincronizarContasBancarias
@@ -6,6 +7,7 @@ from gastoba.domain.conta import Conta, OrigemDaConta, TipoDaConta
 from gastoba.domain.dinheiro import Dinheiro
 from gastoba.domain.email import Email
 from gastoba.domain.excecoes import ProvedorIndisponivel
+from gastoba.domain.mes import hoje_no_fuso_do_negocio
 from gastoba.domain.portas import ContaExterna, InvestimentoExterno, TransacaoExterna
 from gastoba.domain.transacao_importada import (
     EstadoDaTransacaoImportada,
@@ -614,3 +616,35 @@ def test_definir_caixinha_nao_apaga_nome_no_banco_nem_final_e_usa_o_rotulo(unida
     assert (conta.nome_no_banco, conta.final_do_numero) == ("BTG", "4321")
     assert conta.tipo == TipoDaConta.REMUNERADA
     assert posicao.nome == "Conta investimentos (Reserva)"
+
+
+def test_conta_que_o_dominio_recusa_conta_como_falha_e_as_seguintes_entram(unidade_de_trabalho):
+    dono = criar_dono(unidade_de_trabalho)
+    provedor = ProvedorFalso(
+        {
+            "item-1": [
+                ContaExterna("c1", "A" * 101, Dinheiro(100)),
+                ContaExterna("c2", "Conta Corrente", Dinheiro(100)),
+            ]
+        },
+        {"c2": [saida("t1")]},
+    )
+
+    resultado = sincronizador(unidade_de_trabalho, provedor).executar()
+
+    assert (resultado.contas, resultado.novas, resultado.falhas) == (1, 1, 1)
+    assert len(caixa(unidade_de_trabalho, dono.id)) == 1
+
+
+def test_transacao_com_data_futura_nao_empurra_a_busca_para_depois_de_hoje(unidade_de_trabalho):
+    criar_dono(unidade_de_trabalho)
+    futura = replace(saida("t1"), data=date(9999, 12, 31))
+    provedor = ProvedorFalso(
+        {"item-1": [ContaExterna("c1", "Conta Corrente", Dinheiro(100))]}, {"c1": [futura]}
+    )
+    sincronizador(unidade_de_trabalho, provedor).executar()
+
+    sincronizador(unidade_de_trabalho, provedor).executar()
+
+    hoje = hoje_no_fuso_do_negocio(RelogioFixo().agora())
+    assert provedor.desde_pedido["c1"] == hoje - timedelta(days=7)

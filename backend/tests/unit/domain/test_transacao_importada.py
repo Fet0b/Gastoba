@@ -197,18 +197,17 @@ def test_os_tipos_ja_descartados_continuam_sem_motivo(operacao):
     assert descartar_na_importacao(operacao, "Pix fictício") is True
 
 
-def test_restaurar_o_movimento_interno_da_conta_e_recusado():
+def test_restaurar_devolve_o_movimento_interno_a_caixa_sem_motivo():
     espelho = transacao(
         descricao="CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA",
         estado=EstadoDaTransacaoImportada.IGNORADA,
         motivo_ignorada=MotivoDaTransacaoIgnorada.MOVIMENTO_INTERNO_DA_CONTA,
     )
 
-    with pytest.raises(TransacaoJaTratada):
-        espelho.restaurar()
+    espelho.restaurar()
 
-    assert espelho.estado == EstadoDaTransacaoImportada.IGNORADA
-    assert espelho.motivo_ignorada == MotivoDaTransacaoIgnorada.MOVIMENTO_INTERNO_DA_CONTA
+    assert espelho.estado == EstadoDaTransacaoImportada.PENDENTE
+    assert espelho.motivo_ignorada is None
 
 
 def test_exigir_pendente_recusa_a_transacao_ja_tratada():

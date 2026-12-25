@@ -24,6 +24,9 @@ class SenhaEmClaro:
                 f"A senha deve ter de {TAMANHO_MINIMO_DA_SENHA} a "
                 f"{TAMANHO_MAXIMO_DA_SENHA} caracteres."
             )
+        if any("\ud800" <= c <= "\udfff" for c in self.valor):
+            # Surrogado solto: não é texto de verdade nem se converte em bytes para o hash.
+            raise SenhaInvalida("A senha tem um caractere inválido.")
 
     def __repr__(self) -> str:
         return f"SenhaEmClaro({_OCULTO})"

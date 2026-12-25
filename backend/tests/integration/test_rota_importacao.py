@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from gastoba.api.app import criar_app
+from gastoba.domain.conta import TipoDaConta
 from gastoba.domain.dinheiro import Dinheiro
 from gastoba.domain.excecoes import ProvedorIndisponivel
 from gastoba.domain.portas import ContaExterna, TransacaoExterna
@@ -922,13 +923,14 @@ def test_espelho_entra_ignorado_com_motivo_e_fora_das_novas(cliente_da_importaca
     assert {t["estado"] for t in ignoradas} == {"ignorada"}
 
 
-def test_espelho_ignorado_recusa_restaurar_aceitar_e_dividir(cliente_da_importacao, dono, provedor):
+def test_espelho_ignorado_recusa_aceitar_e_dividir_e_pode_ser_restaurado(
+    cliente_da_importacao, dono, provedor
+):
     _com_espelhos(provedor)
     c = cliente_da_importacao
     _sincronizar(c, dono)
     espelho = _caixa(c, dono, estado="ignorada")[0]["id"]
 
-    restaurar = c.post(f"/transacoes-importadas/{espelho}/restaurar", headers=dono)
     aceitar = c.post(
         f"/transacoes-importadas/{espelho}/aceitar", json={"categoria": "lazer"}, headers=dono
     )
@@ -943,7 +945,7 @@ def test_espelho_ignorado_recusa_restaurar_aceitar_e_dividir(cliente_da_importac
         headers=dono,
     )
 
-    for resposta in (restaurar, aceitar, dividir):
+    for resposta in (aceitar, dividir):
         assert resposta.status_code == 409
         assert resposta.json()["erro"]["codigo"] == "transacao_ja_tratada"
     assert {t["descricao"] for t in _caixa(c, dono)} == {"EMISSAO - CDB BANCO FICTICIO", "Mercado"}
@@ -951,6 +953,117 @@ def test_espelho_ignorado_recusa_restaurar_aceitar_e_dividir(cliente_da_importac
     periodo = {"inicio": "2000-01-01", "fim": "2999-12-31"}
     assert c.get("/gastos", params=periodo, headers=dono).json() == []
     assert c.get("/ganhos", params=periodo, headers=dono).json() == []
+
+    restaurar = c.post(f"/transacoes-importadas/{espelho}/restaurar", headers=dono)
+    assert restaurar.status_code == 204
+    (restaurada,) = [t for t in _caixa(c, dono) if t["id"] == espelho]
+    assert restaurada["motivo_ignorada"] is None
+
+
+@pytest.mark.parametrize(
+    ("descricao", "tipo", "detalhes"),
+    [
+        ("COMPRA APLICACAO AUTOMATICA LTDA", None, {}),
+        ("PIX ENVIADO resgate-automatico", "PIX", {}),
+        ("Conta Remunerada", "PIX", {}),
+        ("Conta Remunerada", None, {"com_terceiro": True}),
+    ],
+)
+def test_descricao_escolhida_por_terceiro_nao_esconde_a_transacao(
+    cliente_da_importacao, dono, provedor, descricao, tipo, detalhes
+):
+    provedor.listar_transacoes = lambda conta_id, desde: [
+        TransacaoExterna(
+            "g1", Dinheiro(150000), descricao, HOJE, SentidoDaTransacao.SAIDA, tipo, **detalhes
+        )
+    ]
+    c = cliente_da_importacao
+
+    assert _sincronizar(c, dono)["transacoes_novas"] == 1
+
+    (cobranca,) = _caixa(c, dono)
+    aceite = c.post(
+        f"/transacoes-importadas/{cobranca['id']}/aceitar",
+        json={"categoria": "lazer"},
+        headers=dono,
+    )
+    assert aceite.status_code == 201, aceite.text
+
+
+def test_movimento_interno_restaurado_vira_gasto_e_sincronizar_nao_o_ignora(
+    cliente_da_importacao, dono, provedor
+):
+    _com_espelhos(provedor)
+    c = cliente_da_importacao
+    _sincronizar(c, dono)
+    (saida,) = [t for t in _caixa(c, dono, estado="ignorada") if t["sentido"] == "saida"]
+    restaurar = c.post(f"/transacoes-importadas/{saida['id']}/restaurar", headers=dono)
+    assert restaurar.status_code == 204
+
+    _sincronizar(c, dono)
+
+    assert saida["id"] in {t["id"] for t in _caixa(c, dono)}
+    aceite = c.post(
+        f"/transacoes-importadas/{saida['id']}/aceitar", json={"categoria": "lazer"}, headers=dono
+    )
+    assert aceite.status_code == 201, aceite.text
+    _sincronizar(c, dono)
+    assert saida["id"] not in {t["id"] for t in _caixa(c, dono, estado="ignorada")}
+
+
+@pytest.mark.parametrize("tipo", [None, "OUTROS"])
+def test_texto_do_banco_com_sinal_de_terceiro_fica_pendente(
+    cliente_da_importacao, dono, provedor, tipo
+):
+    provedor.listar_transacoes = lambda conta_id, desde: [
+        TransacaoExterna(
+            "g1",
+            Dinheiro(150000),
+            "APLICACAO AUTOMATICA",
+            HOJE,
+            SentidoDaTransacao.SAIDA,
+            tipo,
+            com_terceiro=True,
+        ),
+        TransacaoExterna(
+            "g2",
+            Dinheiro(100),
+            "APLICACAO AUTOMATICA BB 24/12",
+            HOJE,
+            SentidoDaTransacao.SAIDA,
+            tipo,
+        ),
+    ]
+    c = cliente_da_importacao
+
+    assert _sincronizar(c, dono)["transacoes_novas"] == 1
+
+    assert [t["valor"] for t in _caixa(c, dono)] == ["1500.00"]
+    assert [t["motivo_ignorada"] for t in _caixa(c, dono, estado="ignorada")] == [
+        "movimento_interno_da_conta"
+    ]
+
+
+def test_compra_no_cartao_nunca_e_movimento_interno(cliente_da_importacao, dono, provedor):
+    provedor.listar_contas = lambda item: [
+        ContaExterna("c1", "Cartão", Dinheiro(-1000), TipoDaConta.CARTAO)
+    ]
+    provedor.listar_transacoes = lambda conta_id, desde: [
+        TransacaoExterna(
+            "g1", Dinheiro(1000), "Conta Remunerada", HOJE, SentidoDaTransacao.SAIDA, None
+        )
+    ]
+    c = cliente_da_importacao
+
+    assert _sincronizar(c, dono)["transacoes_novas"] == 1
+
+    (cobranca,) = _caixa(c, dono)
+    aceite = c.post(
+        f"/transacoes-importadas/{cobranca['id']}/aceitar",
+        json={"categoria": "lazer"},
+        headers=dono,
+    )
+    assert aceite.status_code == 201, aceite.text
 
 
 def test_lote_com_id_de_espelho_e_recusado_inteiro(cliente_da_importacao, dono, provedor):

@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
+from gastoba.api.cabecalhos import CabecalhosDeSeguranca
 from gastoba.api.dependencias import CABECALHO_ANTI_CSRF, criar_sincronizador
 from gastoba.api.erros import registrar_tratadores_de_erro
 from gastoba.api.rotas.aparencia import roteador as roteador_de_aparencia
@@ -180,6 +181,9 @@ def criar_app(configuracoes: Configuracoes | None = None) -> FastAPI:
         # Fora da lista segura do CORS: sem isso a SPA não lê o Retry-After do 429.
         expose_headers=["Retry-After", "WWW-Authenticate"],
     )
+
+    # Por último, para ficar por fora dos outros: as recusas de host e de origem também os levam.
+    app.add_middleware(CabecalhosDeSeguranca)
 
     app.include_router(roteador_de_saude)
     app.include_router(roteador_de_documentacao)

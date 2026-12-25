@@ -90,6 +90,12 @@ class SincronizarContasBancarias:
                     )
                     falhas += 1
                     continue
+                except ErroDeDominio as erro:
+                    _registro.warning(
+                        "Uma conta do provedor foi recusada (%s).", type(erro).__name__
+                    )
+                    falhas += 1
+                    continue
                 contas += 1
                 novas += novas_da_conta
                 falhas += falhas_da_conta
@@ -275,7 +281,8 @@ class SincronizarContasBancarias:
             ultima = uow.transacoes_importadas.data_mais_recente(conta.id)
             uow.commit()
         desde = (
-            ultima - timedelta(days=SOBREPOSICAO_EM_DIAS)
+            # Uma data futura do banco não pode empurrar a busca para depois de hoje.
+            min(ultima, hoje) - timedelta(days=SOBREPOSICAO_EM_DIAS)
             if ultima is not None
             else hoje - timedelta(days=self._dias_iniciais)
         )
@@ -286,6 +293,7 @@ class SincronizarContasBancarias:
             # Só depois do provedor: a trava não espera a rede.
             uow.usuarios.bloquear(usuario_id)
             for transacao in externas:
+                com_terceiro = conta.tipo == TipoDaConta.CARTAO or transacao.com_terceiro
                 try:
                     candidata = TransacaoImportada(
                         conta_id=conta.id,
@@ -298,12 +306,12 @@ class SincronizarContasBancarias:
                         estado=(
                             EstadoDaTransacaoImportada.IGNORADA
                             if descartar_na_importacao(
-                                transacao.tipo_de_operacao, transacao.descricao
+                                transacao.tipo_de_operacao, transacao.descricao, com_terceiro
                             )
                             else EstadoDaTransacaoImportada.PENDENTE
                         ),
                         motivo_ignorada=motivo_do_descarte_na_importacao(
-                            transacao.tipo_de_operacao, transacao.descricao
+                            transacao.tipo_de_operacao, transacao.descricao, com_terceiro
                         ),
                     )
                 except ErroDeDominio:

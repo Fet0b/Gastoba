@@ -2,6 +2,10 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 TAMANHO_MAXIMO_DO_INDEXADOR = 30
+# Faixa folgada de um percentual real; fora dela o número da instituição está errado e a taxa é
+# como ausente. Vale também para o que já está gravado, lido a cada listagem.
+TAXA_MINIMA = Decimal("0.000001")
+TAXA_MAXIMA = Decimal(10_000)
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,14 +23,14 @@ class TaxaDoInvestimento:
 
 
 def _numero_positivo(valor: object) -> Decimal | None:
-    """O número sem zeros à direita, ou ``None`` se não é um número finito maior que zero."""
+    """O número sem zeros à direita, ou ``None`` se não é um número finito na faixa de uma taxa."""
     if valor is None or isinstance(valor, bool):
         return None
     try:
         numero = Decimal(str(valor))
     except InvalidOperation:
         return None
-    if not numero.is_finite() or numero <= 0:
+    if not numero.is_finite() or not TAXA_MINIMA <= numero <= TAXA_MAXIMA:
         return None
     normalizado = numero.normalize()
     return normalizado if normalizado.as_tuple().exponent <= 0 else normalizado.quantize(Decimal(1))

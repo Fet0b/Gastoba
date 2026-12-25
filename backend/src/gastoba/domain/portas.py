@@ -868,6 +868,8 @@ class TransacaoExterna:
     id_da_fatura: str | None = None
     parcela_numero: int | None = None
     parcela_total: int | None = None
+    # Há nome, documento ou estabelecimento de terceiro: só o sim ou não, nunca o dado.
+    com_terceiro: bool = False
 
 
 class ProvedorOpenFinance(Protocol):

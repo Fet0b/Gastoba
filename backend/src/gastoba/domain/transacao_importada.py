@@ -28,28 +28,40 @@ OPERACOES_DESCARTADAS_NA_IMPORTACAO = frozenset(
     {"TRANSFERENCIA_MESMA_INSTITUICAO", "PAGAMENTO_FATURA"}
 )
 
+# Tipos com que o banco informa a aplicação e o resgate automáticos (ou não informa tipo, ou
+# informa "outros"). PIX, cartão, boleto e os demais têm um terceiro do outro lado, que escolhe o
+# próprio nome.
+OPERACOES_SEM_TERCEIRO = frozenset(
+    {None, "OUTROS", "RESGATE_APLIC_FINANCEIRA", "TRANSFERENCIA_MESMA_INSTITUICAO"}
+)
+
 
 def motivo_do_descarte_na_importacao(
-    tipo_de_operacao: str | None, descricao: str = ""
+    tipo_de_operacao: str | None, descricao: str = "", com_terceiro: bool = False
 ) -> MotivoDaTransacaoIgnorada | None:
     """O motivo com que a transação entra ignorada, se a descrição a mostra como movimento interno.
 
     A aplicação e o resgate automáticos da conta investimentos só movem o saldo parado dentro da
-    própria conta: reconhece-se pela descrição, nunca pelo tipo (a emissão de CDB tem o mesmo tipo
-    do resgate automático).
+    própria conta: reconhece-se pela descrição, nunca só pelo tipo (a emissão de CDB tem o mesmo
+    tipo do resgate automático). O tipo incompatível e o terceiro (contraparte, estabelecimento ou
+    compra no cartão) descartam a hipótese: a descrição pode ter sido escolhida por ele.
     """
     from gastoba.domain.natureza_do_movimento import NaturezaDoMovimento, natureza_da_descricao
 
+    if com_terceiro or tipo_de_operacao not in OPERACOES_SEM_TERCEIRO:
+        return None
     if natureza_da_descricao(descricao) == NaturezaDoMovimento.CONTA_REMUNERADA:
         return MotivoDaTransacaoIgnorada.MOVIMENTO_INTERNO_DA_CONTA
     return None
 
 
-def descartar_na_importacao(tipo_de_operacao: str | None, descricao: str = "") -> bool:
+def descartar_na_importacao(
+    tipo_de_operacao: str | None, descricao: str = "", com_terceiro: bool = False
+) -> bool:
     """A transação entra já ignorada: pelo tipo da operação ou por ser movimento interno."""
     return (
         tipo_de_operacao in OPERACOES_DESCARTADAS_NA_IMPORTACAO
-        or motivo_do_descarte_na_importacao(tipo_de_operacao, descricao) is not None
+        or motivo_do_descarte_na_importacao(tipo_de_operacao, descricao, com_terceiro) is not None
     )
 
 
@@ -106,6 +118,11 @@ class TransacaoImportada:
     def sugerir_descarte(self) -> bool:
         return self.tipo_de_operacao in OPERACOES_QUE_PEDEM_DESCARTE
 
+    @property
+    def com_terceiro(self) -> bool:
+        """O tipo da operação mostra alguém do outro lado: não é movimento interno da conta."""
+        return self.tipo_de_operacao not in OPERACOES_SEM_TERCEIRO
+
     def reabrir(self) -> None:
         if self.estado != EstadoDaTransacaoImportada.ACEITA:
             raise MovimentoNaoDesfazivel("Só uma transação aceita pode voltar à caixa de entrada.")
@@ -113,9 +130,11 @@ class TransacaoImportada:
         self.motivo_ignorada = None
 
     def devolver_a_caixa(self) -> None:
-        """Reabre a aceita; o movimento interno da conta não tem classificação: fica ignorado."""
+        """Reabre a aceita; o movimento interno da conta fica ignorado (dá para restaurar)."""
         self.reabrir()
-        motivo = motivo_do_descarte_na_importacao(self.tipo_de_operacao, self.descricao)
+        motivo = motivo_do_descarte_na_importacao(
+            self.tipo_de_operacao, self.descricao, self.com_terceiro
+        )
         if motivo is not None:
             self.ignorar(motivo)
 
@@ -128,10 +147,6 @@ class TransacaoImportada:
         self.aceitar()
 
     def restaurar(self) -> None:
-        if self.motivo_ignorada == MotivoDaTransacaoIgnorada.MOVIMENTO_INTERNO_DA_CONTA:
-            raise TransacaoJaTratada(
-                "O movimento interno da conta não tem classificação: não volta à caixa de entrada."
-            )
         if self.estado != EstadoDaTransacaoImportada.IGNORADA:
             raise TransacaoJaTratada("Só uma transação ignorada pode voltar à caixa de entrada.")
         self.estado = EstadoDaTransacaoImportada.PENDENTE

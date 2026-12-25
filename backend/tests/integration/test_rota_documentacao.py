@@ -1,5 +1,6 @@
 """A documentação da API (`/openapi.json`, `/docs`, `/redoc`) exige credencial (spec 075)."""
 
+import re
 from datetime import timedelta
 
 import pytest
@@ -74,3 +75,19 @@ def test_paginas_html_leem_o_contrato_por_endereco_relativo(cliente_autenticado,
     assert resposta.headers["content-type"].startswith("text/html")
     assert "openapi.json" in resposta.text
     assert "/openapi.json" not in resposta.text
+
+
+@pytest.mark.parametrize("caminho", ["/docs", "/redoc"])
+def test_arquivo_externo_tem_versao_fixa_e_hash_e_a_csp_so_libera_ele(cliente_autenticado, caminho):
+    resposta = cliente_autenticado.get(caminho)
+
+    externos = re.findall(r"<(?:script|link)[^>]*https://[^>]*>", resposta.text)
+    assert externos
+    for elemento in externos:
+        assert re.search(r"@\d+\.\d+\.\d+/", elemento), elemento
+        assert 'integrity="sha384-' in elemento and 'crossorigin="anonymous"' in elemento
+    politica = resposta.headers["content-security-policy"]
+    [scripts] = [d for d in politica.split(";") if d.strip().startswith("script-src")]
+    assert "unsafe" not in scripts
+    for url in re.findall(r"https://\S+", scripts):
+        assert re.search(r"@\d+\.\d+\.\d+/", url)

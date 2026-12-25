@@ -82,6 +82,7 @@ class CorrigirEspelhosDaContaInvestimentos:
                 for estado in EstadoDaTransacaoImportada
                 for transacao in uow.transacoes_importadas.listar(usuario_id, estado)
                 if natureza_da_descricao(transacao.descricao) == conta_remunerada
+                and not transacao.com_terceiro
             ]
             for transacao in espelhos:
                 self._corrigir(uow, usuario_id, transacao, relatorio)

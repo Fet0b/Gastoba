@@ -45,7 +45,7 @@ from gastoba.domain.ganho import Ganho, OrigemDoGanho
 from gastoba.domain.gasto import Gasto, OrigemDoGasto
 from gastoba.domain.historico_de_meta import AcaoDoHistoricoDeMeta, HistoricoDeMeta
 from gastoba.domain.investimento import Investimento, PontoDoHistorico, Realocacao
-from gastoba.domain.mes import Mes
+from gastoba.domain.mes import ANOS_PLAUSIVEIS, Mes
 from gastoba.domain.meta import AlvoDaMeta, Meta
 from gastoba.domain.movimento_de_investimento import (
     MovimentoDeInvestimento,
@@ -2122,6 +2122,8 @@ def _campos_do_registro(dados: str) -> dict[str, Any]:
             vencimento = date.fromisoformat(bruto[:10])
         except ValueError:
             vencimento = None
+    if vencimento is not None and vencimento.year not in ANOS_PLAUSIVEIS:
+        vencimento = None
     return {
         "emissor": texto("issuer"),
         "vencimento": vencimento,

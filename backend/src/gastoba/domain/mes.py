@@ -9,6 +9,8 @@ ANO_MINIMO = 1
 ANO_MAXIMO = 9999
 # O dia a dia do negócio é em Brasília; só a geração das recorrências pergunta "que dia é hoje".
 FUSO_DO_NEGOCIO = "America/Sao_Paulo"
+# Anos que uma data vinda do banco pode ter; fora deles o dado está errado.
+ANOS_PLAUSIVEIS = range(2000, 2101)
 
 
 def hoje_no_fuso_do_negocio(agora: datetime) -> date:

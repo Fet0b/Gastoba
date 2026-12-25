@@ -136,10 +136,9 @@ def test_conta_remunerada_so_liga_a_caixinha(unidade_de_trabalho):
     [
         ("CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA", SentidoDaTransacao.SAIDA, "lazer"),
         ("CONTA REMUNERADA - RESGATE AUTOMÁTICO", SentidoDaTransacao.ENTRADA, None),
-        ("RENDIMENTO CONTA REMUNERADA", SentidoDaTransacao.ENTRADA, None),
     ],
 )
-def test_conta_remunerada_e_rendimento_nao_viram_gasto_nem_ganho(
+def test_movimento_interno_restaurado_vira_gasto_ou_ganho(
     unidade_de_trabalho, descricao, sentido, categoria
 ):
     from gastoba.domain.categoria import CategoriaDoGasto
@@ -151,7 +150,27 @@ def test_conta_remunerada_e_rendimento_nao_viram_gasto_nem_ganho(
         u.transacoes_importadas.adicionar_se_nova(transacao)
         u.commit()
 
+    lancamento = AceitarTransacaoImportada(unidade_de_trabalho).executar(
+        USUARIO, transacao.id, CategoriaDoGasto(categoria) if categoria else None, []
+    )
+
+    assert lancamento.valor == Dinheiro(1000)
+
+
+def test_rendimento_da_conta_nao_vira_ganho(unidade_de_trabalho):
+    conta = Conta(USUARIO, "BTG", Dinheiro(0), origem=OrigemDaConta.OPEN_FINANCE, id_externo="c")
+    transacao = TransacaoImportada(
+        conta.id,
+        "x",
+        HOJE,
+        "RENDIMENTO CONTA REMUNERADA",
+        Dinheiro(1000),
+        SentidoDaTransacao.ENTRADA,
+    )
+    with unidade_de_trabalho as u:
+        u.contas.adicionar(conta)
+        u.transacoes_importadas.adicionar_se_nova(transacao)
+        u.commit()
+
     with pytest.raises(TransacaoImportadaInvalida):
-        AceitarTransacaoImportada(unidade_de_trabalho).executar(
-            USUARIO, transacao.id, CategoriaDoGasto(categoria) if categoria else None, []
-        )
+        AceitarTransacaoImportada(unidade_de_trabalho).executar(USUARIO, transacao.id, None, [])
