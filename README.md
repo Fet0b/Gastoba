@@ -23,6 +23,8 @@ O guia de [deploy em LXC no Proxmox](Docs/DEPLOY_PROXMOX.md) documenta o CI/CD, 
 
 Toda rota de negócio exige login (sessão) ou chave de API, e uma pessoa nunca vê os dados de outra. Mesmo assim, a API **não tem HTTPS próprio**: use só em `localhost` ou numa rede confiável (por exemplo, uma VPN), nunca exposta à internet. O deploy publica o frontend por HTTP puro na rede local, com o cookie de sessão sem `Secure` (`GASTOBA_COOKIE_SEGURO=false`); trocar isso por HTTPS está proposto em `specs/017-https-e-cookie-seguro/plan.md`.
 
+O limite de tentativas de login conta por endereço de quem chama. Se houver um proxy na frente da API (como o nginx do `frontend/` em outro contêiner), informe o endereço dele em `FORWARDED_ALLOW_IPS`; sem isso, todas as pessoas contam como uma só origem. O limitador vive na memória e vale para uma réplica só. Detalhes em [SECURITY.md](SECURITY.md).
+
 ## Início rápido
 
 Só para ver a interface, com uma API simulada em memória (sem backend; os dados somem ao recarregar):
@@ -111,6 +113,8 @@ Todos os comandos abaixo rodam de dentro de `backend/`, porque o arquivo `.env` 
    ```
    uv run python -m gastoba.administracao criar-usuario --email voce@exemplo.com --nome Voce
    ```
+
+   Quem perder a senha a recupera com `uv run python -m gastoba.administracao redefinir-senha --email voce@exemplo.com`, que também termina as sessões abertas. Para só trocá-la, use o Perfil.
 
 6. Suba a API em modo de desenvolvimento. O `--factory` diz ao Uvicorn que `criar_app` é uma função que monta a aplicação, e o `--reload` reinicia o servidor a cada mudança no código:
 
