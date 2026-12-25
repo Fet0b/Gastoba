@@ -7,13 +7,15 @@ Manter valores corretos quando há pedidos simultâneos, dar à pessoa controle 
 ## Comportamento esperado
 
 - Uma transação importada é tratada uma só vez; os demais pedidos recebem 409 sem gravar nada. Escritas de investimento e de recorrência que dependem do que leram são avaliadas uma de cada vez por pessoa.
+- Lançar gasto ou ganho e excluir a conta não se atropelam: quem perde a vez responde que a conta não existe.
+- Aporte excluído, mesclado ou mantido numa mescla só tem a classificação desfeita ou trocada depois de desfeito o tratamento; antes disso, 409.
 - A pessoa troca a senha e sai dos outros aparelhos pelo Perfil; o comando `redefinir-senha` atende quem a perdeu.
 - O limite de login conta pelo par de e-mail e endereço, com teto de 5 vezes para um endereço e de 20 vezes para um e-mail.
 - O cadastro pela API recusa o e-mail do dono da importação.
 - Só é movimento interno da conta a descrição feita de palavras do banco, sem sinal de terceiro. Na dúvida, a transação fica pendente; ignorada, ela pode voltar à caixa de entrada.
-- Registro do provedor malformado ou fora de faixa é descartado; a falha de uma conta não impede as seguintes.
+- Registro do provedor malformado, fora de faixa ou sem id utilizável é descartado; quantidade fora de faixa vale como ausente; a falha de uma conta não impede as seguintes.
 - Texto livre com caractere de controle e data fora do calendário recebem 422.
-- Toda resposta da API leva `Cache-Control: no-store` e cabeçalhos de segurança; os arquivos de `/docs` e `/redoc` têm versão fixa e hash conferido pelo navegador.
+- Toda resposta da API, inclusive o erro interno, leva `Cache-Control: no-store` e cabeçalhos de segurança; os arquivos de `/docs` e `/redoc` têm versão fixa e hash conferido pelo navegador.
 
 ## Decisões
 
@@ -48,7 +50,7 @@ Manter valores corretos quando há pedidos simultâneos, dar à pessoa controle 
 
 ## Resultados (25/12/2026)
 
-- Backend: `pytest` com 3049 testes aprovados; `ruff check` e `ruff format --check` sem achados.
+- Backend: `pytest` com 3082 testes aprovados; `ruff check` e `ruff format --check` sem achados.
 - Frontend (Node 24.24.0; o `.nvmrc` pede 24.21.0): `npm run tipos` e `npm run build` aprovados. `npm test`: 2226 aprovados e 6 reprovados, em `sistemaVisual` e `identificacaoDaConta`; os mesmos 6, com os mesmos achados, ocorrem sem esta mudança.
 - Ajustes que a verificação exigiu: as guardas do contêiner deixaram de ler arquivos de compose que este repositório não publica, e dois testes do frontend passaram a preencher os campos atuais dos tipos.
 - Não verificado: E2E (falta a biblioteca `libnspr4.so` para o Chromium), Docker, os E2E do ambiente de teste, as páginas `/docs` e `/redoc` num navegador e a revisão visual do Perfil e das transações ignoradas.
