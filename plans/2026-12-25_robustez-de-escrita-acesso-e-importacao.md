@@ -47,10 +47,13 @@ Manter valores corretos quando há pedidos simultâneos, dar à pessoa controle 
 
 - O sinal de nome, documento ou estabelecimento não é guardado. Ao desfazer o tratamento de um aporte, ou no comando `corrigir-espelhos-da-conta-investimentos` (manual, simulação por padrão), só o tipo da operação indica terceiro; um movimento assim ignorado pode ser restaurado.
 - O limitador de login vive na memória e vale para uma réplica.
+- Depois de confirmada uma mescla de aportes, a tela não oferece o caminho para desfazer o tratamento, que é pedido antes de desfazer a classificação.
+- Excluir uma conta manual com aportes antigos ainda responde erro interno, sem apagar nada.
 
 ## Resultados (25/12/2026)
 
 - Backend: `pytest` com 3082 testes aprovados; `ruff check` e `ruff format --check` sem achados.
 - Frontend (Node 24.24.0; o `.nvmrc` pede 24.21.0): `npm run tipos` e `npm run build` aprovados. `npm test`: 2226 aprovados e 6 reprovados, em `sistemaVisual` e `identificacaoDaConta`; os mesmos 6, com os mesmos achados, ocorrem sem esta mudança.
 - Ajustes que a verificação exigiu: as guardas do contêiner deixaram de ler arquivos de compose que este repositório não publica, e dois testes do frontend passaram a preencher os campos atuais dos tipos.
-- Não verificado: E2E (falta a biblioteca `libnspr4.so` para o Chromium), Docker, os E2E do ambiente de teste, as páginas `/docs` e `/redoc` num navegador e a revisão visual do Perfil e das transações ignoradas.
+- Revisão visual do Perfil, das transações ignoradas e das recusas em 1366 e 390 px, na simulação: aprovada.
+- Não verificado: os E2E, Docker, os E2E do ambiente de teste e as páginas `/docs` e `/redoc` num navegador.
