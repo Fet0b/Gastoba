@@ -602,3 +602,21 @@ def test_chave_de_api_nao_troca_a_senha_nem_encerra_sessoes(cliente, autenticar)
     _confere_erro(
         cliente.post("/auth/sair-dos-outros-aparelhos", headers=chave), 403, "acesso_negado"
     )
+
+
+def test_por_cookie_trocar_a_senha_e_sair_dos_outros_exigem_o_cabecalho_anti_csrf(
+    cliente, autenticar
+):
+    token = autenticar()["Authorization"].removeprefix("Bearer ")
+    cookie = {"Cookie": f"gastoba_sessao={token}"}
+    outra = _outra_sessao(cliente)
+
+    _confere_erro(_trocar(cliente, cookie), 403, "requisicao_invalida_origem")
+    _confere_erro(
+        cliente.post("/auth/sair-dos-outros-aparelhos", headers=cookie),
+        403,
+        "requisicao_invalida_origem",
+    )
+
+    assert cliente.get("/auth/eu", headers=outra).status_code == 200
+    assert _entrar(cliente).status_code == 200

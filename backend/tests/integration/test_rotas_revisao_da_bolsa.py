@@ -18,6 +18,9 @@ from gastoba.domain.portas import (
 from gastoba.domain.transacao_importada import SentidoDaTransacao
 from gastoba.infrastructure.persistencia.banco import criar_engine
 from gastoba.infrastructure.persistencia.modelos import Base
+from gastoba.infrastructure.persistencia.repositorios import (
+    RepositorioDeInvestimentosSqlAlchemy,
+)
 from gastoba.infrastructure.relogio_do_sistema import RelogioDoSistema
 from gastoba.infrastructure.seguranca.hasher_de_senha_scrypt import HasherDeSenhaScrypt
 
@@ -140,6 +143,24 @@ def test_confirma_cria_o_aporte_ligado_e_a_revisao_esvazia(cliente, dono):
     assert cliente.get(
         "/resumos/investimentos", params={"visao": "destinacao"}, headers=dono
     ).status_code in (200, 404)
+
+
+def test_confirmacoes_simultaneas_da_mesma_proposta_criam_um_aporte(cliente, dono, em_paralelo):
+    itens = _itens(_proposta(cliente, dono))
+
+    codigos = em_paralelo(
+        RepositorioDeInvestimentosSqlAlchemy,
+        "listar",
+        lambda _: cliente.post(CONFIRMAR, json=itens, headers=dono).status_code,
+    )
+
+    assert sorted(codigos) == [201, 409, 409, 409]
+    movimentos = cliente.get(
+        "/movimentos-de-investimento",
+        params={"inicio": "2026-11-01", "fim": "2026-11-30"},
+        headers=dono,
+    ).json()
+    assert len(movimentos) == 1
 
 
 def test_versao_desatualizada_da_409_e_nada_grava(cliente, dono):

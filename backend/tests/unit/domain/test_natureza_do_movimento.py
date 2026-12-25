@@ -37,6 +37,10 @@ N = NaturezaDoMovimento
         ("COMPRA APLICACAO AUTOMATICA LTDA", N.OUTRA),
         ("Conta Remunerada Loja Exemplo", N.OUTRA),
         ("PIX RECEBIDO Conta Remunerada", N.OUTRA),
+        # Nome em outro alfabeto ou em letras decoradas é nome do mesmo jeito.
+        ("APLICACAO AUTOMATICA Лавка", N.OUTRA),
+        ("APLICACAO AUTOMATICA 商店", N.OUTRA),
+        ("RESGATE AUTOMATICO ⓁⓄⒿⒶ", N.OUTRA),
         ("Pix enviado para Maria", N.OUTRA),
         ("Transferência irrfuturo", N.OUTRA),
     ],
