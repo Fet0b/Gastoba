@@ -12,6 +12,8 @@ type Propriedades = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> &
   icone?: NomeDoIcone;
   /** Seta "→" depois do texto, para terciário de navegação. */
   seta?: boolean;
+  /** Envio em andamento: o botão mostra a espera e não aceita outro clique. */
+  ocupado?: boolean;
   /** Para encaixe em layout (largura, alinhamento); nunca para mudar cor. */
   className?: string;
   ref?: Ref<HTMLButtonElement>;
@@ -30,6 +32,8 @@ export function Botao({
   variante,
   icone,
   seta = false,
+  ocupado = false,
+  disabled,
   className,
   type = "button",
   ref,
@@ -39,6 +43,8 @@ export function Botao({
   return (
     <button
       {...resto}
+      disabled={disabled || ocupado}
+      aria-busy={ocupado || resto["aria-busy"]}
       ref={ref}
       type={type}
       className={className ? `${estilos.botao} ${className}` : estilos.botao}

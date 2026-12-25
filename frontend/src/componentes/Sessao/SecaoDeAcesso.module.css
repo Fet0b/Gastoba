@@ -1,0 +1,37 @@
+/* Perfil, "Senha e aparelhos": o formulário da troca e, abaixo, a saída dos outros aparelhos. */
+
+.painel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
+.explicacao {
+  max-width: 60ch;
+  color: var(--cor-bruma);
+  font-size: var(--texto-pequeno);
+}
+
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+  max-width: 32rem;
+}
+
+.acao {
+  align-self: flex-start;
+}
+
+.erro {
+  color: var(--cor-brasa);
+  font-size: var(--texto-corpo);
+}
+
+.outros {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  padding-top: var(--espaco-4);
+  border-top: var(--borda-de-camada);
+}

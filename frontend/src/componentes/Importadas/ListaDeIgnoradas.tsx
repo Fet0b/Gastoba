@@ -39,7 +39,7 @@ function CartaoDeIgnorada({
   const [confirmando, definirConfirmando] = useState(false);
   const idTitulo = useId();
   const saida = transacao.sentido === "saida";
-  // O banco gera o movimento interno sozinho: não há classificação a desfazer.
+  // Reconhecido pelo texto do banco, que pode enganar: a pessoa confere e, se preciso, restaura.
   const interno = transacao.motivo_ignorada === "movimento_interno_da_conta";
   const titulo = interno
     ? rotuloDoMovimento({ natureza: "conta_remunerada", descricao: transacao.descricao, tipo: saida ? "aporte" : "resgate" })
@@ -89,7 +89,8 @@ function CartaoDeIgnorada({
       </div>
       {interno && (
         <p className={`${estilos.detalhe} ${estilos.explicacaoInterna}`}>
-          O banco aplica e resgata sozinho o saldo parado na conta investimentos. Não precisa de ação.
+          O banco aplica e resgata sozinho o saldo parado na conta investimentos. Se não for o caso, desfaça a
+          classificação.
         </p>
       )}
       {mensagem !== null && (
@@ -97,22 +98,20 @@ function CartaoDeIgnorada({
           {mensagem}
         </p>
       )}
-      {!interno && (
-        <div className={estilos.acoes}>
-          <Botao variante="secundario"
-            disabled={restaurar.pendente}
-            aria-label={`Desfazer classificação: ${transacao.descricao}`}
-            onClick={() => definirConfirmando(true)}
-          >
-            {restaurar.pendente ? "Restaurando…" : "Desfazer classificação"}
-          </Botao>
-        </div>
-      )}
-      {!interno && <DialogoDeConfirmacao aberto={confirmando} titulo={`Desfazer classificação de ${transacao.descricao}?`}
+      <div className={estilos.acoes}>
+        <Botao variante="secundario"
+          disabled={restaurar.pendente}
+          aria-label={`Desfazer classificação: ${titulo}`}
+          onClick={() => definirConfirmando(true)}
+        >
+          {restaurar.pendente ? "Restaurando…" : "Desfazer classificação"}
+        </Botao>
+      </div>
+      <DialogoDeConfirmacao aberto={confirmando} titulo={`Desfazer classificação de ${titulo}?`}
         descricao="A transação ignorada volta à caixa de entrada."
         rotuloDaAcao="Sim, desfazer" pendente={restaurar.pendente}
         aoCancelar={() => definirConfirmando(false)}
-        aoConfirmar={() => { definirConfirmando(false); void restaurarTransacao(); }} />}
+        aoConfirmar={() => { definirConfirmando(false); void restaurarTransacao(); }} />
     </li>
   );
 }
@@ -141,7 +140,7 @@ export function ListaDeIgnoradas({ aoRestaurar, aoFalhar }: Propriedades) {
   return (
     <>
     <Caixa rotulo="Ignoradas: transferência entre contas" marcada={filtrarTransferencias} aoMudar={definirFiltrarTransferencias} />
-    {ignoradas.dados.length === 0 && <EstadoVazio icone="ok" titulo="Nenhuma transação ignorada" descricao="O que você ignorar na caixa de entrada fica aqui, e dá para restaurar, exceto o movimento interno da conta, que o banco faz sozinho." />}
+    {ignoradas.dados.length === 0 && <EstadoVazio icone="ok" titulo="Nenhuma transação ignorada" descricao="O que você ignorar na caixa de entrada fica aqui, e dá para restaurar, assim como o movimento interno da conta, que o banco faz sozinho." />}
     <ul className={estilos.lista} aria-label="Transações ignoradas">
       {ignoradas.dados.map((transacao) => (
         <CartaoDeIgnorada

@@ -48,6 +48,21 @@ export function cadastrar(dados: DadosDeCadastro): Promise<Usuario> {
 }
 
 /**
+ * `PUT /auth/senha`: troca a senha e encerra as outras sessões. Senha atual errada: 422
+ * `senha_atual_incorreta`; nova fora da política: 422 `senha_invalida`.
+ */
+export async function trocarSenha(senhas: { senha_atual: string; senha_nova: string }): Promise<true> {
+  await chamar<void>("/auth/senha", { metodo: "PUT", corpo: senhas });
+  return true;
+}
+
+/** `POST /auth/sair-dos-outros-aparelhos`: encerra as outras sessões e mantém esta. */
+export async function sairDosOutrosAparelhos(): Promise<true> {
+  await chamar<void>("/auth/sair-dos-outros-aparelhos", { metodo: "POST" });
+  return true;
+}
+
+/**
  * `POST /auth/sair`. Nunca falha: sem resposta do servidor ou com a sessão já
  * encerrada (401), a saída local vale do mesmo jeito (o cookie expira sozinho).
  * O cache é limpo em qualquer caso.

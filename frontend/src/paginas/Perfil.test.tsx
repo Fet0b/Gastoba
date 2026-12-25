@@ -375,3 +375,74 @@ describe("Perfil: seção Orçamento (066)", () => {
     expect(await screen.findByRole("checkbox", { name: "Mostrar nas metas o que guardei para comprar" })).toBeTruthy();
   });
 });
+
+describe("Perfil: senha e aparelhos", () => {
+  const SENHA = "senha-de-exemplo-123";
+  const NOVA = "senha-nova-de-exemplo";
+  const campo = (rotulo: string) => screen.getByLabelText(rotulo) as HTMLInputElement;
+
+  function trocar(atual: string, nova: string, confirmacao = nova): void {
+    fireEvent.change(campo("Senha atual"), { target: { value: atual } });
+    fireEvent.change(campo("Nova senha"), { target: { value: nova } });
+    fireEvent.change(campo("Confirme a nova senha"), { target: { value: confirmacao } });
+    fireEvent.click(screen.getByRole("button", { name: "Trocar senha" }));
+  }
+
+  const entrar = (senha: string) =>
+    chamar("/auth/entrar", { metodo: "POST", corpo: { email: "voce@exemplo.com", senha } });
+
+  it("troca a senha, avisa e apaga os campos; só a nova passa a entrar", async () => {
+    renderizar();
+    trocar(SENHA, NOVA);
+
+    expect(await screen.findByText(/Senha trocada/)).toBeTruthy();
+    expect(campo("Senha atual").value).toBe("");
+    expect(campo("Nova senha").value).toBe("");
+    await expect(entrar(SENHA)).rejects.toMatchObject({ codigo: "credenciais_invalidas" });
+    await entrar(NOVA);
+  });
+
+  it("senha atual errada aparece junto ao campo e nada muda", async () => {
+    renderizar();
+    trocar("senha-errada-123", NOVA);
+
+    expect(await screen.findByText("A senha atual não confere. Digite de novo.")).toBeTruthy();
+    expect(campo("Senha atual").getAttribute("aria-invalid")).toBe("true");
+    await entrar(SENHA);
+  });
+
+  it("confirmação diferente não chama a API, foca o campo e mantém o digitado", async () => {
+    renderizar();
+    trocar(SENHA, NOVA, "outra-senha-qualquer");
+
+    expect(await screen.findByText("As senhas não são iguais.")).toBeTruthy();
+    expect(document.activeElement).toBe(campo("Confirme a nova senha"));
+    expect(campo("Nova senha").value).toBe(NOVA);
+    await entrar(SENHA);
+  });
+
+  it("sair dos outros aparelhos pede confirmação e cancelar não faz nada", async () => {
+    renderizar();
+    const acionador = screen.getByRole("button", { name: "Sair dos outros aparelhos" });
+    acionador.focus();
+    fireEvent.click(acionador);
+    const dialogo = screen.getByRole("dialog", { name: "Sair dos outros aparelhos?" });
+    expect(dialogo.textContent).toMatch(/precisar entrar de novo. Este continua na conta/);
+
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByText("Os outros aparelhos saíram da conta.")).toBeNull();
+    expect(document.activeElement).toBe(acionador);
+  });
+
+  it("confirmar a saída dos outros aparelhos mantém esta sessão", async () => {
+    renderizar();
+    fireEvent.click(screen.getByRole("button", { name: "Sair dos outros aparelhos" }));
+    const dialogo = screen.getByRole("dialog", { name: "Sair dos outros aparelhos?" });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Sair dos outros aparelhos" }));
+
+    expect(await screen.findByText("Os outros aparelhos saíram da conta.")).toBeTruthy();
+    await chamar("/auth/eu");
+  });
+});

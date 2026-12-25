@@ -12,15 +12,15 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("listitem", { name: "Mercado Extra", exact: true })).toBeVisible();
 });
 
-test("o espelho não aparece na caixa e fica em Ver ignoradas como movimento interno, sem restaurar", async ({ page }) => {
+test("o espelho não aparece na caixa e fica em Ver ignoradas como movimento interno, com a opção de restaurar", async ({ page }) => {
   await expect(page.getByRole("listitem", { name: /CONTA REMUNERADA/ })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Ver ignoradas", exact: true }).click();
   const espelho = page.getByRole("listitem", { name: "Aplicação automática", exact: true });
   await expect(espelho).toBeVisible();
   await expect(espelho.getByText("Movimento interno da conta", { exact: true })).toBeVisible();
-  await expect(espelho.getByText(/Não precisa de ação/)).toBeVisible();
-  await expect(espelho.getByRole("button", { name: /Desfazer classificação/ })).toHaveCount(0);
+  await expect(espelho.getByText(/Se não for o caso, desfaça a classificação/)).toBeVisible();
+  await expect(espelho.getByRole("button", { name: /Desfazer classificação/ })).toBeVisible();
 });
 
 test("o IOF de compra no exterior é aceito como gasto numa conta corrente", async ({ page }) => {

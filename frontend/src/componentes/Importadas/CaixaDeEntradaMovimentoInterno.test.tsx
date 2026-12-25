@@ -35,13 +35,14 @@ it("o movimento interno da conta fica fora da caixa de pendentes", async () => {
   ]);
 });
 
-it("em Ver ignoradas ele traz o rótulo, a frase que explica e nenhuma ação de restaurar", async () => {
+it("em Ver ignoradas ele traz o rótulo, a frase que explica e a ação de desfazer a classificação", async () => {
   const item = await abrirAsIgnoradas();
   expect(within(item).getByText("Movimento interno da conta")).toBeTruthy();
   expect(item.textContent).toMatch(/O banco aplica e resgata sozinho o saldo parado/);
-  expect(item.textContent).toMatch(/Não precisa de ação/);
-  expect(within(item).queryByRole("button", { name: /Desfazer classificação/ })).toBeNull();
-  expect(within(item).queryByRole("button", { name: /Restaurar/ })).toBeNull();
+
+  fireEvent.click(within(item).getByRole("button", { name: "Desfazer classificação: Aplicação automática" }));
+
+  expect(screen.getByRole("dialog", { name: "Desfazer classificação de Aplicação automática?" })).toBeTruthy();
 });
 
 it("o título é o rótulo próprio e a descrição do banco fica como apoio, com o texto inteiro no title", async () => {
@@ -49,7 +50,6 @@ it("o título é o rótulo próprio e a descrição do banco fica como apoio, co
   expect(within(item).getByRole("heading", { name: "Aplicação automática" })).toBeTruthy();
   const apoio = within(item).getByText(APLICACAO);
   expect(apoio.getAttribute("title")).toBe(APLICACAO);
-  expect(item.querySelector("dialog")).toBeNull();
 });
 
 it("a entrada do movimento interno se chama Resgate automático", async () => {
@@ -57,28 +57,28 @@ it("a entrada do movimento interno se chama Resgate automático", async () => {
   expect(screen.getByRole("listitem", { name: "Resgate automático" })).toBeTruthy();
 });
 
-it("o vazio de Ver ignoradas não promete restaurar tudo", async () => {
+it("o vazio de Ver ignoradas diz que o movimento interno também se restaura", async () => {
   entrarNaSimulacao();
   render(<CaixaDeEntrada aoAvisar={() => {}} aoSinalizarOlho={() => {}} />);
   await screen.findByRole("button", { name: "Sincronizar agora" });
   fireEvent.click(screen.getByRole("button", { name: "Ver ignoradas" }));
   const vazio = await screen.findByText("Nenhuma transação ignorada");
-  expect(vazio.parentElement?.textContent).not.toMatch(/e dá para restaurar\./);
-  expect(vazio.parentElement?.textContent).toMatch(/exceto o movimento interno da conta/);
+  expect(vazio.parentElement?.textContent).toMatch(/dá para restaurar, assim como o movimento interno da conta/);
 });
 
-it("a simulação recusa restaurar e aceitar o movimento interno, como o servidor", async () => {
+it("a simulação só aceita o movimento interno depois de restaurado, como o servidor", async () => {
   await chamar<Sincronizacao>("/sincronizacoes", { metodo: "POST" });
   const [espelho] = await chamar<TransacaoImportada[]>("/transacoes-importadas", {
     parametros: { estado: "ignorada", motivo: "movimento_interno_da_conta" },
   });
-  await expect(
-    chamar(`/transacoes-importadas/${espelho.id}/restaurar`, { metodo: "POST" }),
-  ).rejects.toMatchObject({ codigo: "transacao_ja_tratada" });
   await expect(
     chamar(`/transacoes-importadas/${espelho.id}/aceitar`, {
       metodo: "POST",
       corpo: { categoria: "lazer", tags: [] },
     }),
   ).rejects.toMatchObject({ codigo: "transacao_ja_tratada" });
+  await chamar(`/transacoes-importadas/${espelho.id}/restaurar`, { metodo: "POST" });
+  const pendentes = await chamar<TransacaoImportada[]>("/transacoes-importadas");
+  expect(pendentes.find((t) => t.id === espelho.id)?.motivo_ignorada ?? null).toBeNull();
+  expect(pendentes.some((t) => t.id === espelho.id)).toBe(true);
 });

@@ -794,6 +794,22 @@ function eContaRemuneradaSimulada(descricao: string): boolean {
  const t = descricao.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
  return t.includes("conta remunerada") || /(?:aplicacao|resgate) automatic[oa]/.test(t);
 }
+/** Espelha `_PALAVRAS_DO_BANCO` do backend: operação, produtos, bancos, corretoras e ligações. */
+const PALAVRAS_DO_BANCO = new Set(
+  ("conta remunerada investimento investimentos aplicacao resgate automatico automatica saldo " +
+    "cdb rdb lci lca cdi di selic renda fixa fundo fundos poupanca tesouro " +
+    "banco agibank ailos bb bmg bnb bradesco brasil brb btg c6 caixa cef clear cresol daycoval " +
+    "digio genial inter itau mercado modal neon next nu nubank original pactual pago pagbank " +
+    "pagseguro pan picpay rico safra santander sicoob sicredi sofisa stone toro unibanco unicred " +
+    "will xp banrisul s a sa " +
+    "a o e de da do das dos em na no nas nos para com").split(" "),
+);
+/** Espelha `natureza_da_descricao`: o texto do banco, sem nenhuma palavra de um terceiro. */
+function eMovimentoInternoSimulado(descricao: string): boolean {
+ const t = descricao.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+ return /\bconta remunerada\b|\b(aplicacao|resgate) automatic[oa]\b/.test(t) &&
+  t.split(" ").every((palavra) => PALAVRAS_DO_BANCO.has(palavra) || /^\d+$/.test(palavra));
+}
 function sugerirTipoSimulado(descricao: string): import("../api/tipos").TipoDeMovimento | null {
  const t = descricao.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
  if (t.startsWith("liq bolsa") && /\b(irrf|iof)\b/.test(t)) return "imposto";
@@ -807,7 +823,7 @@ function eLiquidacaoDeBolsaSimulada(descricao: string): boolean {
 }
 function exigirOperacaoComumSimulada(descricao: string): void {
  if (eLiquidacaoDeBolsaSimulada(descricao)) throw new ErroSimulado(422,"transacao_importada_invalida","A liquidação da bolsa não é gasto nem ganho: ligue-a às operações na Revisão da bolsa, ou classifique como investimento ou ignore.");
- if (eContaRemuneradaSimulada(descricao) || sugerirTipoSimulado(descricao)) throw new ErroSimulado(422,"transacao_importada_invalida","Esta operação pertence ao investimento; escolha a natureza do movimento ou ignore.");
+ if (sugerirTipoSimulado(descricao)) throw new ErroSimulado(422,"transacao_importada_invalida","Esta operação pertence ao investimento; escolha a natureza do movimento ou ignore.");
 }
 function transacaoImportadaResposta(transacao: TransacaoImportadaGuardada) {
   const mesmaOrigemManual = (lancamento: { origem?: string }) =>
@@ -918,13 +934,6 @@ function restaurarTransacaoImportada(
 ): RespostaSimulada {
   exigirDonoDaImportacao(requisicao);
   const transacao = encontrarTransacaoImportada(idTexto, "ignorada");
-  if (transacao.motivo_ignorada === "movimento_interno_da_conta") {
-    throw new ErroSimulado(
-      409,
-      "transacao_ja_tratada",
-      "O movimento interno da conta não tem classificação: não volta à caixa de entrada.",
-    );
-  }
   transacao.estado = "pendente";
   transacao.motivo_ignorada = null;
   return { status: 204 };
@@ -2338,7 +2347,7 @@ function tratarAporteSimulado(id: string, acao: string, corpo: string | null): R
     const origem = transacoesImportadas.find(t => t.id === m.transacao_importada_id);
     if (origem && origem.estado === "aceita") {
       // Como no backend: volta à caixa, exceto o movimento interno da conta, que fica ignorado.
-      const interno = eContaRemuneradaSimulada(origem.descricao);
+      const interno = eMovimentoInternoSimulado(origem.descricao);
       origem.estado = interno ? "ignorada" : "pendente";
       origem.motivo_ignorada = interno ? "movimento_interno_da_conta" : null;
     }
@@ -2826,7 +2835,7 @@ function naturezaDaDescricao(descricao: string): string {
   const texto = descricao.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   if (/\b(irrf|iof)\b|\btx (emol|ccp|tta)\b/.test(texto)) return "imposto_ou_taxa";
   if (/\brendimentos?\b|\bremuneracao\b/.test(texto)) return "rendimento";
-  if (/\bconta remunerada\b|\b(aplicacao|resgate) automatic[oa]\b/.test(texto)) return "conta_remunerada";
+  if (eMovimentoInternoSimulado(descricao)) return "conta_remunerada";
   if (texto.startsWith("liq bolsa")) return "liquidacao_de_bolsa";
   if (texto.startsWith("vencimento")) return "vencimento";
   return "outra";
@@ -3424,6 +3433,8 @@ let sessoes = new Map<string, number>();
 let donosDasSessoes = new Map<string, Usuario>();
 /** Quem se cadastrou na simulação (e-mail normalizado → pessoa e senha). Os dados de contas e gastos são compartilhados: a simulação não isola pessoas. */
 let cadastrados = new Map<string, { usuario: Usuario; senha: string }>();
+/** A senha da pessoa de exemplo, que ela pode trocar. */
+let senhaDoExemplo = SENHA_DE_EXEMPLO;
 /** O cookie `gastoba_sessao` que o "navegador" guardou. */
 let cookieDaSessao: string | null = null;
 /** Instantes (ms) das tentativas de entrar, por chave (e-mail e origem). */
@@ -3531,7 +3542,7 @@ function entrar(requisicao: RequisicaoSimulada): RespostaSimulada {
   registrarTentativa(chaveDoEmail === null ? [CHAVE_DA_ORIGEM] : [chaveDoEmail, CHAVE_DA_ORIGEM]);
   const conhecido =
     normalizado === USUARIO_DE_EXEMPLO.email
-      ? { usuario: USUARIO_DE_EXEMPLO, senha: SENHA_DE_EXEMPLO }
+      ? { usuario: USUARIO_DE_EXEMPLO, senha: senhaDoExemplo }
       : cadastrados.get(normalizado ?? "");
   if (conhecido === undefined || senha !== conhecido.senha) throw credenciaisInvalidas();
 
@@ -3542,6 +3553,17 @@ function entrar(requisicao: RequisicaoSimulada): RespostaSimulada {
   // Sem `credentials: "include"`, o navegador descarta o Set-Cookie.
   if (requisicao.enviaCookie) cookieDaSessao = sessao.token;
   return { status: 200, corpo: sessao };
+}
+
+function exigirSenhaValida(senha: string): void {
+  const tamanho = [...senha].length;
+  if (tamanho < TAMANHO_MINIMO_DA_SENHA || tamanho > TAMANHO_MAXIMO_DA_SENHA) {
+    throw new ErroSimulado(
+      422,
+      "senha_invalida",
+      `A senha precisa ter de ${TAMANHO_MINIMO_DA_SENHA} a ${TAMANHO_MAXIMO_DA_SENHA} caracteres.`,
+    );
+  }
 }
 
 /** `POST /auth/cadastro` (aberto na simulação): nome, e-mail e senha no formato do backend. */
@@ -3560,14 +3582,7 @@ function cadastrar(requisicao: RequisicaoSimulada): RespostaSimulada {
   if (normalizado === null) {
     throw new ErroSimulado(422, "email_invalido", "O e-mail informado não é válido.");
   }
-  const tamanhoDaSenha = [...senha].length;
-  if (tamanhoDaSenha < TAMANHO_MINIMO_DA_SENHA || tamanhoDaSenha > TAMANHO_MAXIMO_DA_SENHA) {
-    throw new ErroSimulado(
-      422,
-      "senha_invalida",
-      `A senha precisa ter de ${TAMANHO_MINIMO_DA_SENHA} a ${TAMANHO_MAXIMO_DA_SENHA} caracteres.`,
-    );
-  }
+  exigirSenhaValida(senha);
   if (normalizado === USUARIO_DE_EXEMPLO.email || cadastrados.has(normalizado)) {
     throw new ErroSimulado(409, "email_ja_cadastrado", "Já existe um usuário com este e-mail.");
   }
@@ -3582,6 +3597,35 @@ function sair(requisicao: RequisicaoSimulada): RespostaSimulada {
   donosDasSessoes.delete(token);
   cookieDaSessao = null;
   return { status: 204 };
+}
+
+/** `POST /auth/sair-dos-outros-aparelhos`: só a sessão que pediu continua. */
+function sairDosOutrosAparelhos(requisicao: RequisicaoSimulada): RespostaSimulada {
+  const token = autenticar(requisicao);
+  const pessoa = donoDaRequisicao(requisicao).id;
+  for (const [outra, dono] of [...donosDasSessoes]) {
+    if (outra === token || dono.id !== pessoa) continue;
+    sessoes.delete(outra);
+    donosDasSessoes.delete(outra);
+  }
+  return { status: 204 };
+}
+
+/** `PUT /auth/senha`: confere a atual, grava a nova e encerra as outras sessões. */
+function trocarSenha(requisicao: RequisicaoSimulada): RespostaSimulada {
+  const pessoa = donoDaRequisicao(requisicao);
+  const validacao = new Validacao("body", lerCorpo(requisicao.corpo));
+  const atual = validacao.texto("senha_atual") as string;
+  const nova = validacao.texto("senha_nova") as string;
+  validacao.conferir();
+  exigirSenhaValida(nova);
+  const cadastrado = cadastrados.get(pessoa.email ?? "");
+  if (atual !== (cadastrado?.senha ?? senhaDoExemplo)) {
+    throw new ErroSimulado(422, "senha_atual_incorreta", "A senha atual não confere.");
+  }
+  if (cadastrado) cadastrado.senha = nova;
+  else senhaDoExemplo = nova;
+  return sairDosOutrosAparelhos(requisicao);
 }
 
 function chaveResposta(chave: ChaveGuardada): ChaveDeApi {
@@ -3812,6 +3856,8 @@ const ROTAS: readonly Rota[] = [
     }),
   },
   { metodo: "POST", padrao: /^\/auth\/sair$/, manipular: sair },
+  { metodo: "POST", padrao: /^\/auth\/sair-dos-outros-aparelhos$/, manipular: sairDosOutrosAparelhos },
+  { metodo: "PUT", padrao: /^\/auth\/senha$/, manipular: trocarSenha },
   { metodo: "GET", padrao: /^\/chaves-de-api$/, manipular: listarChaves },
   { metodo: "POST", padrao: /^\/chaves-de-api$/, manipular: (requisicao) => criarChave(requisicao.corpo) },
   { metodo: "DELETE", padrao: /^\/chaves-de-api\/([^/]+)$/, manipular: (_requisicao, id) => revogarChave(id) },
@@ -4118,6 +4164,7 @@ export function reiniciarSimulacao(opcoes: { comExemplos?: boolean } = {}): void
   sessoes = new Map();
   donosDasSessoes = new Map();
   cadastrados = new Map();
+  senhaDoExemplo = SENHA_DE_EXEMPLO;
   cookieDaSessao = null;
   tentativas = new Map();
   if (opcoes.comExemplos) adicionarExemplos();
