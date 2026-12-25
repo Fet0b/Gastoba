@@ -17,6 +17,7 @@ class DefinirCaixinha:
         self, usuario_id: UUID, conta_id: UUID, saldo_remunerado: Dinheiro, data_do_saldo: date
     ):
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             conta = uow.contas.obter(usuario_id, conta_id)
             if conta is None:
                 raise ContaNaoEncontrada("Conta não encontrada.")

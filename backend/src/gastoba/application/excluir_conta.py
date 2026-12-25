@@ -14,6 +14,7 @@ class ExcluirConta:
         A conta importada não pode ser apagada: a próxima sincronização a recriaria.
         """
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             conta = uow.contas.obter(usuario_id, conta_id)
             if conta is None:
                 raise ContaNaoEncontrada("Conta não encontrada.")

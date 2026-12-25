@@ -68,8 +68,34 @@
   filter: brightness(1.08);
 }
 
+/* Espera: uma barra percorre a base do botão. Vai no fundo, depois das variantes, para
+   não mexer na largura nem na posição do botão. */
+.botao[aria-busy="true"] {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-size: 40% 2px;
+  background-position: 0 calc(100% - var(--espaco-1));
+  animation: esperar var(--duracao-media) var(--curva-saida) infinite alternate;
+}
+
+.botao[aria-busy="true"]:disabled {
+  cursor: progress;
+  opacity: 0.85;
+}
+
+@keyframes esperar {
+  to {
+    background-position: 100% calc(100% - var(--espaco-1));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .botao {
     transition: none;
+  }
+
+  .botao[aria-busy="true"] {
+    background-size: 100% 2px;
+    animation: none;
   }
 }

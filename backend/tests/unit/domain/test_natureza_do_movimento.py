@@ -27,6 +27,20 @@ N = NaturezaDoMovimento
         ("VENCIMENTO - CDB BANCO GUANABARA S/A - Venc.: 2026-10-26 CDB5250LP3Q", N.VENCIMENTO),
         ("RENDIMENTO CONTA REMUNERADA", N.RENDIMENTO),
         ("Remuneração do saldo", N.RENDIMENTO),
+        ("RESGATE AUTOMATICO DA CONTA REMUNERADA", N.CONTA_REMUNERADA),
+        ("APLICACAO AUTOMATICA BB", N.CONTA_REMUNERADA),
+        ("APLICACAO AUTOMATICA CDB", N.CONTA_REMUNERADA),
+        ("Aplicação automática - conta remunerada Banco Itaú S.A.", N.CONTA_REMUNERADA),
+        ("RESGATE AUTOMATICO 24/12", N.CONTA_REMUNERADA),
+        ("Resgate automático - CDB BTG Pactual 2026-10-26", N.CONTA_REMUNERADA),
+        ("APLICACAO AUTOMATICA DE FUNDO NO NUBANK", N.CONTA_REMUNERADA),
+        ("COMPRA APLICACAO AUTOMATICA LTDA", N.OUTRA),
+        ("Conta Remunerada Loja Exemplo", N.OUTRA),
+        ("PIX RECEBIDO Conta Remunerada", N.OUTRA),
+        # Nome em outro alfabeto ou em letras decoradas é nome do mesmo jeito.
+        ("APLICACAO AUTOMATICA Лавка", N.OUTRA),
+        ("APLICACAO AUTOMATICA 商店", N.OUTRA),
+        ("RESGATE AUTOMATICO ⓁⓄⒿⒶ", N.OUTRA),
         ("Pix enviado para Maria", N.OUTRA),
         ("Transferência irrfuturo", N.OUTRA),
     ],
@@ -57,7 +71,6 @@ def test_iof_e_irrf_so_sao_imposto_de_investimento_na_conta_investimentos(descri
 @pytest.mark.parametrize(
     "descricao",
     [
-        "CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA",
         "LIQ BOLSA - VISTA TX EMOL",
         "LIQ BOLSA - VISTA BRUTO - PREGÃO: 03/11/2026 - EXEC.: 85 - S 46780",
         "RENDIMENTO CONTA REMUNERADA",
@@ -66,6 +79,12 @@ def test_iof_e_irrf_so_sao_imposto_de_investimento_na_conta_investimentos(descri
 def test_as_outras_recusas_valem_em_qualquer_conta(descricao):
     with pytest.raises(TransacaoImportadaInvalida):
         exigir_lancamento_comum(descricao, conta_e_de_investimentos=False)
+
+
+def test_movimento_interno_restaurado_nao_e_recusado_como_lancamento_comum():
+    exigir_lancamento_comum(
+        "CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA", conta_e_de_investimentos=True
+    )
 
 
 def test_a_sugestao_de_imposto_continua_nas_duas_contas():

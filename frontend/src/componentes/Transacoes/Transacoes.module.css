@@ -15,6 +15,14 @@
   border-block-end: 0;
 }
 
+/* A recusa de uma ação do menu da linha: embaixo dela, na largura inteira da grade. */
+.erroDaAcao {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--cor-negativo);
+  font-size: var(--texto-pequeno);
+}
+
 .icone {
   display: grid;
   place-items: center;

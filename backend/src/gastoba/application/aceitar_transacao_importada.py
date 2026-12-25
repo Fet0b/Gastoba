@@ -198,6 +198,9 @@ class AceitarTransacaoImportada:
         (que somam 100%). O saldo de uma conta importada é o do banco, que já refletiu a transação.
         """
         with self._unidade_de_trabalho as uow:
+            if como_investimento:
+                # O aporte e o resgate dependem do principal lido; gasto e ganho, só do estado.
+                uow.usuarios.bloquear(usuario_id)
             lancamento = aceitar_sem_confirmar(
                 uow,
                 usuario_id,

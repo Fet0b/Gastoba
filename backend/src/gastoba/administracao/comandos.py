@@ -33,6 +33,7 @@ from gastoba.application.planejar_migracao_de_investimentos import (
     PlanejarMigracaoDeInvestimentos,
 )
 from gastoba.application.planejar_tratamento_de_aportes import PlanejarTratamentoDeAportes
+from gastoba.application.redefinir_senha import RedefinirSenha
 from gastoba.application.relatorio_de_ganhos_que_sao_rendimento import (
     RelatorioDeGanhosQueSaoRendimento,
 )
@@ -68,6 +69,12 @@ def _criar_parser() -> argparse.ArgumentParser:
         help="cria um usuário com e-mail e senha (a senha vem de "
         f"{VARIAVEL_DA_SENHA} ou é perguntada sem eco)",
     )
+    redefinir = subcomandos.add_parser(
+        "redefinir-senha",
+        help="troca a senha de quem a perdeu e termina todas as sessões da pessoa (a senha vem de "
+        f"{VARIAVEL_DA_SENHA} ou é perguntada sem eco)",
+    )
+    redefinir.add_argument("--email", required=True)
     subcomandos.add_parser(
         "medir-faturas",
         help="mede, só por leitura, o que a Pluggy devolve sobre faturas de cartão "
@@ -174,6 +181,17 @@ def _criar_usuario(
         return AssumirDadosDoUsuarioPadrao(UnidadeDeTrabalhoSqlAlchemy(fabrica), hasher).executar(
             nome, email, senha
         )
+    finally:
+        engine.dispose()
+
+
+def _redefinir_senha(
+    configuracoes: Configuracoes, hasher: HasherDeSenha, email: str, senha: str
+) -> Usuario:
+    engine = criar_engine(configuracoes.url_banco)
+    try:
+        unidade = UnidadeDeTrabalhoSqlAlchemy(criar_fabrica_de_sessoes(engine))
+        return RedefinirSenha(unidade, hasher).executar(email, senha)
     finally:
         engine.dispose()
 
@@ -485,6 +503,19 @@ def principal(
         return _medir_faturas(configuracoes or Configuracoes(), saida, erros)
     try:
         senha = _obter_senha(ambiente, ler_senha)
+        if lidos.comando == "redefinir-senha":
+            usuario = _redefinir_senha(
+                configuracoes or Configuracoes(),
+                hasher or HasherDeSenhaScrypt(),
+                lidos.email,
+                senha,
+            )
+            print(
+                f"Senha de {usuario.email} redefinida e sessões terminadas. As chaves de API "
+                "continuam valendo: confira-as no Perfil.",
+                file=saida,
+            )
+            return 0
         usuario = _criar_usuario(
             configuracoes or Configuracoes(),
             hasher or HasherDeSenhaScrypt(),
@@ -494,7 +525,7 @@ def principal(
             lidos.assumir_dados_do_padrao,
         )
     except EOFError, KeyboardInterrupt:
-        print("\nCancelado: nenhum usuário foi criado.", file=erros)
+        print("\nCancelado: nada foi gravado.", file=erros)
         return 1
     except SenhaNaoConfirmada:
         print("Erro: as senhas não conferem.", file=erros)

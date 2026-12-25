@@ -38,13 +38,14 @@ from gastoba.domain.excecoes import (
     GanhoNaoEncontrado,
     MetaNaoEncontrada,
     ReaplicacaoJaExiste,
+    TransacaoJaTratada,
 )
 from gastoba.domain.fatura import CompraDoCartao, Fatura, FonteDaFatura, PagamentoDeFatura
 from gastoba.domain.ganho import Ganho, OrigemDoGanho
 from gastoba.domain.gasto import Gasto, OrigemDoGasto
 from gastoba.domain.historico_de_meta import AcaoDoHistoricoDeMeta, HistoricoDeMeta
 from gastoba.domain.investimento import Investimento, PontoDoHistorico, Realocacao
-from gastoba.domain.mes import Mes
+from gastoba.domain.mes import ANOS_PLAUSIVEIS, Mes
 from gastoba.domain.meta import AlvoDaMeta, Meta
 from gastoba.domain.movimento_de_investimento import (
     MovimentoDeInvestimento,
@@ -153,6 +154,15 @@ class RepositorioDeUsuariosSqlAlchemy:
 
     def __init__(self, sessao: Session) -> None:
         self._sessao = sessao
+
+    def bloquear(self, usuario_id: UUID) -> None:
+        # O SQLite só abre a transação na primeira escrita: um UPDATE sem efeito na linha da
+        # pessoa reserva a escrita do banco antes das leituras.
+        self._sessao.execute(
+            update(UsuarioModelo)
+            .where(UsuarioModelo.id == usuario_id)
+            .values(nome=UsuarioModelo.nome)
+        )
 
     def obter(self, id: UUID) -> Usuario | None:
         modelo = self._sessao.get(UsuarioModelo, id)
@@ -1235,7 +1245,10 @@ class RepositorioDeTransacoesImportadasSqlAlchemy:
             )
             .values(estado=EstadoDaTransacaoImportada.PENDENTE.value, motivo_ignorada=None)
         )
-        return resultado.rowcount == 1
+        reservou = resultado.rowcount == 1
+        if reservou:
+            self._estados_lidos[transacao_id] = EstadoDaTransacaoImportada.PENDENTE
+        return reservou
 
     def contar_reversoes(self, transacao_id: UUID) -> int:
         return (
@@ -1307,10 +1320,18 @@ class RepositorioDeTransacoesImportadasSqlAlchemy:
                     )
                 )
             )
-        return [_transacao_importada_de(m) for m in self._sessao.scalars(consulta)]
+        return [self._lida(m) for m in self._sessao.scalars(consulta)]
 
     def __init__(self, sessao: Session) -> None:
         self._sessao = sessao
+        # O estado em que esta unidade de trabalho viu cada transação: ``atualizar_estado`` só
+        # grava por cima dele, para duas requisições simultâneas não tratarem a mesma transação.
+        self._estados_lidos: dict[UUID, EstadoDaTransacaoImportada] = {}
+
+    def _lida(self, modelo: TransacaoImportadaModelo) -> TransacaoImportada:
+        transacao = _transacao_importada_de(modelo)
+        self._estados_lidos.setdefault(transacao.id, transacao.estado)
+        return transacao
 
     def adicionar_se_nova(self, transacao: TransacaoImportada) -> bool:
         ja_existe = self._sessao.scalar(
@@ -1341,6 +1362,7 @@ class RepositorioDeTransacoesImportadasSqlAlchemy:
             )
         )
         self._sessao.flush()
+        self._estados_lidos[transacao.id] = transacao.estado
         return True
 
     def obter(self, usuario_id: UUID, id: UUID) -> TransacaoImportada | None:
@@ -1349,7 +1371,7 @@ class RepositorioDeTransacoesImportadasSqlAlchemy:
             .join(ContaModelo, TransacaoImportadaModelo.conta_id == ContaModelo.id)
             .where(TransacaoImportadaModelo.id == id, ContaModelo.usuario_id == usuario_id)
         )
-        return _transacao_importada_de(modelo) if modelo is not None else None
+        return self._lida(modelo) if modelo is not None else None
 
     def listar(
         self, usuario_id: UUID, estado: EstadoDaTransacaoImportada
@@ -1363,14 +1385,21 @@ class RepositorioDeTransacoesImportadasSqlAlchemy:
             )
             .order_by(TransacaoImportadaModelo.data.desc(), TransacaoImportadaModelo.id)
         )
-        return [_transacao_importada_de(m) for m in self._sessao.scalars(consulta)]
+        return [self._lida(m) for m in self._sessao.scalars(consulta)]
 
     def atualizar_estado(self, transacao: TransacaoImportada) -> None:
-        self._sessao.execute(
-            update(TransacaoImportadaModelo)
-            .where(TransacaoImportadaModelo.id == transacao.id)
-            .values(estado=transacao.estado.value, motivo_ignorada=transacao.motivo_ignorada)
+        consulta = update(TransacaoImportadaModelo).where(
+            TransacaoImportadaModelo.id == transacao.id,
+            TransacaoImportadaModelo.estado == self._estados_lidos[transacao.id].value,
         )
+        resultado = self._sessao.execute(
+            consulta.values(
+                estado=transacao.estado.value, motivo_ignorada=transacao.motivo_ignorada
+            )
+        )
+        if resultado.rowcount != 1:
+            raise TransacaoJaTratada("Esta transação já foi tratada.")
+        self._estados_lidos[transacao.id] = transacao.estado
 
     def data_mais_recente(self, conta_id: UUID) -> date | None:
         return self._sessao.scalar(
@@ -1849,6 +1878,12 @@ class RepositorioDeSessoesSqlAlchemy:
             update(SessaoModelo).where(SessaoModelo.id == id).values(revogada=True)
         )
 
+    def revogar_do_usuario(self, usuario_id: UUID, exceto: str | None = None) -> None:
+        consulta = update(SessaoModelo).where(SessaoModelo.usuario_id == usuario_id)
+        if exceto is not None:
+            consulta = consulta.where(SessaoModelo.hash_do_segredo != exceto)
+        self._sessao.execute(consulta.values(revogada=True))
+
 
 class RepositorioDeChavesDeApiSqlAlchemy:
     """Satisfaz a porta RepositorioDeChavesDeApi; só o hash do segredo chega ao banco."""
@@ -2087,6 +2122,8 @@ def _campos_do_registro(dados: str) -> dict[str, Any]:
             vencimento = date.fromisoformat(bruto[:10])
         except ValueError:
             vencimento = None
+    if vencimento is not None and vencimento.year not in ANOS_PLAUSIVEIS:
+        vencimento = None
     return {
         "emissor": texto("issuer"),
         "vencimento": vencimento,

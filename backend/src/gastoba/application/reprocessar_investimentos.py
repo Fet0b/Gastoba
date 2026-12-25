@@ -67,6 +67,7 @@ class ReprocessarInvestimentos:
     def executar(self, usuario_id: UUID, *, aplicar: bool) -> RelatorioDoReprocessamento:
         relatorio = RelatorioDoReprocessamento()
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             self._vincular_vencimentos(uow, usuario_id, relatorio)
             self._abater_saldos_iniciais_em_excesso(uow, usuario_id, relatorio)
             self._listar_para_revisao(uow, usuario_id, relatorio)

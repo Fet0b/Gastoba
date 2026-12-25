@@ -18,6 +18,20 @@ describe("Botao", () => {
     expect(botao.getAttribute("data-papel")).toBe(papel);
   });
 
+  it("ocupado anuncia a espera e não aceita outro clique", () => {
+    const aoClicar = vi.fn();
+    render(
+      <Botao variante="primario" ocupado onClick={aoClicar}>
+        A
+      </Botao>,
+    );
+    const botao = screen.getByRole("button", { name: "A" });
+    fireEvent.click(botao);
+
+    expect(botao.getAttribute("aria-busy")).toBe("true");
+    expect(aoClicar).not.toHaveBeenCalled();
+  });
+
   it("o type padrão é button e repassa submit", () => {
     const { rerender } = render(<Botao variante="primario">A</Botao>);
     expect(screen.getByRole("button").getAttribute("type")).toBe("button");

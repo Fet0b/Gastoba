@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from uuid import UUID, uuid4
 
@@ -67,6 +67,11 @@ class ChaveDeApi:
             raise ValueError("Os instantes da chave de API precisam ter fuso horário.")
         if self.expira_em is not None and not tem_fuso_horario(self.expira_em):
             raise ExpiracaoInvalida("A expiração da chave de API precisa ter fuso horário.")
+        if self.expira_em is not None:
+            try:
+                self.expira_em = self.expira_em.astimezone(UTC)
+            except OverflowError:
+                raise ExpiracaoInvalida("A expiração da chave está fora do limite.") from None
         if self.expira_em is not None and self.expira_em <= self.criada_em:
             raise ExpiracaoInvalida("A chave de API precisa expirar depois de ser criada.")
 

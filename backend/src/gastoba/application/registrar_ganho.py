@@ -23,6 +23,7 @@ class RegistrarGanho:
     ) -> Ganho:
         """Grava o ganho e credita a conta numa só transação; se algo falhar, nada é gravado."""
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             conta = uow.contas.obter(usuario_id, conta_id)
             if conta is None:
                 raise ContaNaoEncontrada("Conta não encontrada.")

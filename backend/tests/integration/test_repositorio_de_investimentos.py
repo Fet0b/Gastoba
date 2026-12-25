@@ -132,6 +132,19 @@ def test_a_taxa_vem_do_registro_guardado_da_instituicao(uow):
     assert taxas["i2"] is None
 
 
+def test_taxa_absurda_ou_vencimento_fora_da_faixa_ja_gravados_nao_derrubam_a_listagem(uow):
+    usuario = _usuario(uow)
+    registro = f'{{"rate": {10**40}, "fixedAnnualRate": {10**40}, "dueDate": "9999-12-31"}}'
+    with uow:
+        uow.investimentos.salvar_posicao(usuario.id, _cdb("i1", dados=registro))
+        uow.commit()
+
+    with uow:
+        [posicao] = uow.investimentos.listar_posicoes(usuario.id)
+
+    assert (posicao.taxa, posicao.vencimento) == (None, None)
+
+
 @pytest.mark.parametrize("tipo", ["vazio", "posicao", "movimento", "saldo_inicial"])
 def test_existe_algum_considera_o_dono_da_conta_ou_do_saldo_inicial(uow, tipo):
     usuario, outra = _usuario(uow), _usuario(uow, "Bia")

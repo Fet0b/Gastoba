@@ -1,7 +1,7 @@
 import json
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from gastoba.domain.tratamento_de_aporte import AcaoDoTratamento, TratamentoDeAporte
@@ -70,6 +70,25 @@ class RepositorioDeTratamentosSqlAlchemy:
             )
         )
         return _entidade(m) if m else None
+
+    def dos_movimentos(
+        self, usuario_id: UUID, movimento_ids: list[UUID]
+    ) -> list[TratamentoDeAporte]:
+        modelos = self._sessao.scalars(
+            self._do_usuario(usuario_id).where(
+                or_(
+                    TratamentoDeAporteModelo.movimento_id.in_(movimento_ids),
+                    TratamentoDeAporteModelo.mesclado_em_id.in_(movimento_ids),
+                )
+            )
+        )
+        return [_entidade(m) for m in modelos]
+
+    def remover(self, usuario_id: UUID, tratamento_id: UUID) -> None:
+        if self.obter(usuario_id, tratamento_id):
+            self._sessao.execute(
+                delete(TratamentoDeAporteModelo).where(TratamentoDeAporteModelo.id == tratamento_id)
+            )
 
     def listar(self, usuario_id: UUID) -> list[TratamentoDeAporte]:
         modelos = self._sessao.scalars(

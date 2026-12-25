@@ -35,6 +35,15 @@ describe("DialogoDeConfirmacao", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancelar" }));
   });
 
+  it("com a ação em andamento, o botão de confirmar mostra a espera e não aceita clique", () => {
+    const { aoConfirmar } = montar({ pendente: true });
+    const confirmar = screen.getByRole("button", { name: "Confirmar exclusão" });
+    fireEvent.click(confirmar);
+
+    expect(confirmar.getAttribute("aria-busy")).toBe("true");
+    expect(aoConfirmar).not.toHaveBeenCalled();
+  });
+
   it("fechado não abre", () => {
     montar({ aberto: false });
 

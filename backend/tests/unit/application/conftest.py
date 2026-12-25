@@ -1,5 +1,5 @@
 import copy
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from types import TracebackType
@@ -101,6 +101,9 @@ class RepositorioDeUsuariosEmMemoria:
 
     def __init__(self, estado: EstadoEmMemoria) -> None:
         self._estado = estado
+
+    def bloquear(self, usuario_id: UUID) -> None:
+        pass
 
     def obter(self, id: UUID) -> Usuario | None:
         usuario = self._estado.usuarios.get(id)
@@ -1181,6 +1184,11 @@ class RepositorioDeSessoesEmMemoria:
     def revogar(self, id: UUID) -> None:
         self._estado.sessoes[id].revogar()
 
+    def revogar_do_usuario(self, usuario_id: UUID, exceto: str | None = None) -> None:
+        for sessao in self._estado.sessoes.values():
+            if sessao.usuario_id == usuario_id and sessao.hash_do_segredo != exceto:
+                sessao.revogar()
+
 
 class RepositorioDeChavesDeApiEmMemoria:
     """Satisfaz a porta RepositorioDeChavesDeApi."""
@@ -1496,6 +1504,18 @@ class RepositorioDeTratamentosEmMemoria:
             None,
         )
 
+    def dos_movimentos(self, usuario_id, movimento_ids):
+        return [
+            t
+            for t in self._estado.tratamentos.values()
+            if (t.movimento_id in movimento_ids or t.mesclado_em_id in movimento_ids)
+            and self._meu(usuario_id, t)
+        ]
+
+    def remover(self, usuario_id, tratamento_id):
+        if self.obter(usuario_id, tratamento_id):
+            del self._estado.tratamentos[tratamento_id]
+
     def listar(self, usuario_id):
         return sorted(
             (t for t in self._estado.tratamentos.values() if self._meu(usuario_id, t)),
@@ -1717,15 +1737,15 @@ class LimitadorDeTentativasFalso:
     """Satisfaz a porta LimitadorDeTentativas; registra as chamadas e bloqueia sob comando."""
 
     def __init__(self) -> None:
-        self.tentativas: list[tuple[str, ...]] = []
+        self.tentativas: list[dict[str, int]] = []
         self.zeradas: list[str] = []
         self.descontadas: list[str] = []
         self.bloqueado = False
 
-    def registrar_tentativa(self, chaves: Sequence[str]) -> None:
+    def registrar_tentativa(self, folgas: Mapping[str, int]) -> None:
         if self.bloqueado:
             raise MuitasTentativas(60)
-        self.tentativas.append(tuple(chaves))
+        self.tentativas.append(dict(folgas))
 
     def zerar(self, chave: str) -> None:
         self.zeradas.append(chave)

@@ -36,6 +36,7 @@ class AprovarTratamentosDeAporte:
     def executar(self, usuario_id: UUID, tratamento_ids: Sequence[UUID] | None = None) -> int:
         aprovados = 0
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             for tratamento in uow.tratamentos.listar(usuario_id):
                 if not tratamento.ativo or tratamento.aprovado_em is not None:
                     continue
@@ -49,6 +50,7 @@ class AprovarTratamentosDeAporte:
     def confirmar_do_aporte(self, usuario_id: UUID, movimento_id: UUID) -> TratamentoDeAporte:
         """Confirma o tratamento ativo de um aporte, achado pelo movimento."""
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             tratamento = uow.tratamentos.ativo_do_movimento(usuario_id, movimento_id)
             if tratamento is None:
                 raise TratamentoNaoEncontrado("Este aporte não tem tratamento para confirmar.")

@@ -58,6 +58,7 @@ class ConfirmarPropostasDaBolsa:
         self, usuario_id: UUID, itens: Sequence[ItemDeConfirmacao]
     ) -> list[LigacaoConfirmada]:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             resultado = self.confirmar_na_unidade(uow, usuario_id, itens)
             uow.commit()
             return resultado

@@ -36,6 +36,7 @@ class MigrarInvestimentos:
 
     def executar(self, usuario_id: UUID, *, aplicar: bool) -> RelatorioDaAplicacao:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             saldos = sum(c.saldo.centavos for c in uow.contas.listar(usuario_id))
             movimentos = len(uow.movimentos_de_investimento.listar(usuario_id, date.min, date.max))
             antes = {

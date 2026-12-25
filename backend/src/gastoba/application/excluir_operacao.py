@@ -19,6 +19,7 @@ class ExcluirOperacao:
 
     def executar(self, usuario_id: UUID, operacao_id: UUID) -> None:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             operacao = uow.operacoes.obter(usuario_id, operacao_id)
             if operacao is None:
                 raise OperacaoNaoEncontrada("Operação não encontrada.")

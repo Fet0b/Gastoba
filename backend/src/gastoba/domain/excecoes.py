@@ -66,6 +66,17 @@ class SenhaInvalida(ErroDeDominio):
     """Senha fora da política (10 a 128 caracteres)."""
 
 
+class SenhaAtualIncorreta(ErroDeDominio):
+    """Ao trocar a senha, a atual não confere."""
+
+    def __init__(self) -> None:
+        super().__init__("A senha atual não confere.")
+
+
+class UsuarioNaoEncontrado(ErroDeDominio):
+    """Não há usuário com o e-mail informado ao comando administrativo."""
+
+
 class NomeDeChaveInvalido(ErroDeDominio):
     """Nome de chave de API vazio, só com espaços ou com mais de 60 caracteres."""
 

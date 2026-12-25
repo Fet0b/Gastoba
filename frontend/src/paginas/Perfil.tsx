@@ -15,6 +15,7 @@ import { iniciaisDe } from "../pessoa/iniciais";
 import { Botao } from "../componentes/Botao/Botao";
 import { GuardadoNasMetas } from "../componentes/Metas/GuardadoNasMetas";
 import { Titulo } from "../componentes/Titulo/Titulo";
+import { SecaoDeAcesso } from "../componentes/Sessao/SecaoDeAcesso";
 import { SecaoDeAparencia } from "../componentes/Aparencia/SecaoDeAparencia";
 import estilos from "./Perfil.module.css";
 import { ehSemResposta, MENSAGEM_SERVIDOR_FORA } from "./mensagens";
@@ -27,9 +28,9 @@ function textoDoErro(erro: unknown): string {
 type ChaveComSegredo = { nome: string; segredo: string };
 
 /**
- * Perfil: o nome da pessoa, "Sair" e as chaves de API (o formulário de criação, a lista das
- * chaves ativas com a revogação (confirmada na própria linha) e o diálogo com o segredo da
- * chave recém-criada, que só existe no estado enquanto o diálogo está aberto).
+ * Perfil: o nome da pessoa, "Sair", a senha e os aparelhos e as chaves de API (o formulário de
+ * criação, a lista das chaves ativas com a revogação (confirmada na própria linha) e o diálogo com
+ * o segredo da chave recém-criada, que só existe no estado enquanto o diálogo está aberto).
  */
 export function Perfil({ navegacao }: { navegacao: Navegacao }) {
   const chaves = useChavesDeApi();
@@ -104,6 +105,16 @@ export function Perfil({ navegacao }: { navegacao: Navegacao }) {
             gestaoDeInvestimentos={navegacao.gestaoDeInvestimentos === true}
             aoVerInvestimentos={() => navegacao.aoIrPara("investimentos")}
             aoAvisar={avisar}
+          />
+        </div>
+
+        <div className={estilos.secao}>
+          <SecaoDeAcesso
+            aoAvisar={avisar}
+            aoFalhar={(erro) => {
+              sinalizarOlho("erro");
+              if (ehSemResposta(erro)) avisar("erro", MENSAGEM_SERVIDOR_FORA);
+            }}
           />
         </div>
 

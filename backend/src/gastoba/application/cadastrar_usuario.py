@@ -13,10 +13,14 @@ class CadastrarUsuario:
         unidade_de_trabalho: UnidadeDeTrabalho,
         hasher_de_senha: HasherDeSenha,
         cadastro_aberto: bool,
+        email_reservado: Email | None = None,
     ) -> None:
         self._unidade_de_trabalho = unidade_de_trabalho
         self._hasher_de_senha = hasher_de_senha
         self._cadastro_aberto = cadastro_aberto
+        # O dono da importação bancária é reconhecido pelo e-mail, que o cadastro não confere:
+        # essa conta só nasce pelo comando administrativo.
+        self._email_reservado = email_reservado
 
     def executar(self, nome: str, email: str, senha: str) -> Usuario:
         if not self._cadastro_aberto:
@@ -25,6 +29,9 @@ class CadastrarUsuario:
         email_do_usuario = Email.de_texto(email)
         senha_em_claro = SenhaEmClaro(senha)
         Usuario(nome)
+        if email_do_usuario == self._email_reservado:
+            # O mesmo erro do e-mail em uso: não conta a ninguém qual é o e-mail do dono.
+            raise EmailJaCadastrado("Já existe um usuário com este e-mail.")
         with self._unidade_de_trabalho as uow:
             if uow.usuarios.obter_por_email(email_do_usuario) is not None:
                 raise EmailJaCadastrado("Já existe um usuário com este e-mail.")

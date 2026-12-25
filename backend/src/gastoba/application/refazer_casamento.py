@@ -29,6 +29,7 @@ class RefazerCasamento:
 
     def executar(self, usuario_id: UUID, casamento_id: UUID) -> LigacaoConfirmada:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             casamento = uow.casamentos.obter(usuario_id, casamento_id)
             if casamento is None:
                 raise CasamentoNaoEncontrado("Casamento não encontrado.")

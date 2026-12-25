@@ -38,6 +38,7 @@ class LancarOperacaoManual:
         if tipo == TipoDeOperacao.ABERTURA:
             raise OperacaoInvalida("A abertura é criada pela migração; edite a existente.")
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             if uow.investimentos.obter(usuario_id, investimento_id) is None:
                 raise InvestimentoNaoEncontrado("Investimento não encontrado.")
             existentes = uow.operacoes.listar_da_posicao(usuario_id, investimento_id)

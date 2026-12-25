@@ -37,11 +37,13 @@ def exigir_lancamento_comum(descricao: str, conta_e_de_investimentos: bool) -> N
 
     IOF e IRRF só são imposto de investimento na conta investimentos: em conta corrente ou cartão
     (o IOF de uma compra no exterior) são gasto como outro qualquer, e a sugestão "Imposto"
-    (``tipo_sugerido``) continua valendo nas duas. As demais recusas valem em qualquer conta.
+    (``tipo_sugerido``) continua valendo nas duas. As demais recusas valem em qualquer conta. O
+    movimento interno da conta não é recusado: a importação o ignora, então um pendente assim foi
+    restaurado pela pessoa, que o classifica como quiser.
     """
     sugerido = tipo_sugerido(descricao)
     imposto_de_gasto = sugerido == TipoDeMovimento.IMPOSTO and not conta_e_de_investimentos
-    if e_conta_remunerada(descricao) or (sugerido is not None and not imposto_de_gasto):
+    if sugerido is not None and not imposto_de_gasto:
         raise TransacaoImportadaInvalida(
             "Esta operação pertence ao investimento; escolha a natureza do movimento ou ignore."
         )
@@ -83,6 +85,29 @@ class NaturezaDoMovimento(StrEnum):
 _IMPOSTO = re.compile(r"\b(irrf|iof)\b|\btx (emol|ccp|tta)\b")
 _RENDIMENTO = re.compile(r"\brendimentos?\b|\bremuneracao\b")
 _CONTA_REMUNERADA = re.compile(r"\bconta remunerada\b|\b(aplicacao|resgate) automatic[oa]\b")
+# O texto do banco para o movimento automático só tem estas palavras e números. Qualquer outra (o
+# nome de uma loja, "PIX ENVIADO") mostra um terceiro, que não pode se passar por movimento interno.
+# Na dúvida, a transação fica visível.
+_VOCABULARIO_DO_BANCO = (
+    # Operação.
+    "conta remunerada investimento investimentos aplicacao resgate automatico automatica saldo "
+    # Produtos.
+    "cdb rdb lci lca cdi di selic renda fixa fundo fundos poupanca tesouro "
+    # Bancos e corretoras.
+    "banco agibank ailos bb bmg bnb bradesco brasil brb btg c6 caixa cef clear cresol daycoval "
+    "digio genial inter itau mercado modal neon next nu nubank original pactual pago pagbank "
+    "pagseguro pan picpay rico safra santander sicoob sicredi sofisa stone toro unibanco unicred "
+    "will xp banrisul s a sa "
+    # Ligações.
+    "a o e de da do das dos em na no nas nos para com"
+)
+_PALAVRAS_DO_BANCO = frozenset(_VOCABULARIO_DO_BANCO.split())
+
+
+def _so_palavras_do_banco(texto_normalizado: str) -> bool:
+    return all(
+        palavra in _PALAVRAS_DO_BANCO or palavra.isdigit() for palavra in texto_normalizado.split()
+    )
 
 
 def natureza_da_descricao(descricao: str) -> NaturezaDoMovimento:
@@ -93,7 +118,7 @@ def natureza_da_descricao(descricao: str) -> NaturezaDoMovimento:
         return NaturezaDoMovimento.IMPOSTO_OU_TAXA
     if _RENDIMENTO.search(texto):
         return NaturezaDoMovimento.RENDIMENTO
-    if _CONTA_REMUNERADA.search(texto):
+    if _CONTA_REMUNERADA.search(texto) and _so_palavras_do_banco(texto):
         return NaturezaDoMovimento.CONTA_REMUNERADA
     if texto.startswith("liq bolsa"):
         return NaturezaDoMovimento.LIQUIDACAO_DE_BOLSA

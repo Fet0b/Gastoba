@@ -79,6 +79,39 @@ def transacao(id="t1", valor=25.9, tipo="DEBIT", data="2026-10-10T00:00:00.000Z"
     return base
 
 
+@pytest.mark.parametrize(
+    ("tipo", "extra"),
+    [
+        ("DEBIT", {"paymentData": {"receiver": {"documentNumber": {"value": "12345678000190"}}}}),
+        ("CREDIT", {"paymentData": {"payer": {"documentNumber": {"value": "12345678000190"}}}}),
+        ("DEBIT", {"merchant": {"businessName": "Loja Exemplo LTDA"}}),
+        ("DEBIT", {"merchant": {"cnpj": "12345678000190"}}),
+        ("DEBIT", {"merchant": {"name": "Loja Exemplo"}}),
+        ("DEBIT", {"paymentData": {"receiver": {"name": "Loja Exemplo"}}}),
+        ("CREDIT", {"paymentData": {"payer": {"name": "Loja Exemplo"}}}),
+    ],
+)
+def test_nome_ou_documento_marcam_terceiro_sem_guardar_o_dado(servidor, provedor, tipo, extra):
+    servidor.paginas = [pagina(transacao(tipo=tipo, **extra))]
+
+    [lida] = listar(provedor)
+
+    assert lida.com_terceiro is True
+    assert "12345678000190" not in repr(lida) and "Loja Exemplo" not in repr(lida)
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [{}, {"paymentData": {"payer": {"documentNumber": {"value": "1"}}}}, {"merchant": {}}],
+)
+def test_sem_sinal_do_outro_lado_nao_ha_terceiro(servidor, provedor, extra):
+    servidor.paginas = [pagina(transacao(tipo="DEBIT", **extra))]
+
+    [lida] = listar(provedor)
+
+    assert lida.com_terceiro is False
+
+
 def pagina(*resultados, proxima=None):
     """Página por cursor: `proxima` é o índice da página seguinte (o cursor), ou None no fim."""
     seguinte = None if proxima is None else f"?accountId=conta-1&after={proxima}"
@@ -266,6 +299,12 @@ def test_usa_o_provider_id_como_identidade_quando_existe(servidor, provedor):
     assert t.id_externo == "nsu-123"
 
 
+def test_provider_id_em_branco_cai_no_id(servidor, provedor):
+    servidor.paginas = [pagina(transacao("uuid-1", providerId="  "))]
+
+    assert [t.id_externo for t in listar(provedor)] == ["uuid-1"]
+
+
 def test_segue_o_cursor_ate_o_fim_com_a_data_inicial(servidor, provedor):
     servidor.paginas = [
         pagina(transacao("a"), proxima=1),
@@ -309,7 +348,7 @@ def test_status_de_erro_vira_provedor_indisponivel(servidor, provedor, status):
         provedor.listar_contas("item-1")
 
 
-@pytest.mark.parametrize("corpo", [b"nao e json", b"[1, 2]", b'{"results": "x"}'])
+@pytest.mark.parametrize("corpo", [b"nao e json", b"[1, 2]", b'{"results": "x"}', b"[" * 200_000])
 def test_resposta_malformada_vira_provedor_indisponivel(servidor, provedor, corpo):
     servidor.corpo_bruto = corpo
 
@@ -741,3 +780,124 @@ def test_id_da_posicao_em_formato_uuid_mantem_o_caminho_de_sempre():
     caminho = _caminho_pedido_para_o_investimento(uuid)
 
     assert caminho.startswith(f"/investments/{uuid}/transactions")
+
+
+@pytest.mark.parametrize(
+    "ruim",
+    [
+        {"data": "0001-01-01T00:00:00+23:00"},
+        {"data": "9999-12-31T23:59:59-23:00"},
+        {"valor": 10**400},
+    ],
+)
+def test_transacao_fora_dos_limites_e_descartada_e_contada_sem_perder_as_boas(
+    servidor, provedor, caplog, ruim
+):
+    servidor.paginas = [pagina(transacao("ruim", **ruim), transacao("boa"))]
+
+    with caplog.at_level(logging.WARNING):
+        transacoes = listar(provedor)
+
+    assert [t.id_externo for t in transacoes] == ["boa"]
+    assert "transações descartados (campos=1)" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "fora",
+    ["1999-12-31", "2101-01-01", "0001-01-05T00:00:00.000Z", "9999-12-20T12:00:00.000Z"],
+)
+def test_data_fora_da_faixa_plausivel_descarta_so_o_registro(servidor, provedor, fora):
+    servidor.paginas = [pagina(transacao("ruim", data=fora), transacao("boa"))]
+
+    assert [t.id_externo for t in listar(provedor)] == ["boa"]
+
+
+def test_operacao_com_data_fora_da_faixa_e_descartada_e_o_pregao_fora_fica_nulo(servidor, provedor):
+    operacao = {"type": "BUY", "amount": 10, "quantity": 1}
+    servidor.corpo_bruto = json.dumps(
+        {
+            "results": [
+                {**operacao, "id": "ruim", "date": "9999-12-31"},
+                {**operacao, "id": "boa", "date": "2026-10-01", "tradeDate": "1970-01-01"},
+            ],
+            "totalPages": 1,
+        }
+    ).encode()
+
+    [lida] = provedor.listar_operacoes_do_investimento("inv-1")
+
+    assert (lida.id_externo, lida.data_do_pregao) == ("boa", None)
+
+
+@pytest.mark.parametrize("campo", ["amount", "creditCardMetadata"])
+def test_inteiro_com_milhares_de_digitos_nao_invalida_a_pagina(servidor, provedor, campo):
+    enorme = "9" * 5001
+    valor = enorme if campo == "amount" else f'{{"installmentNumber": {enorme}}}'
+    texto = json.dumps(pagina(transacao("ruim", **{campo: "MARCA"}), transacao("boa")))
+    servidor.corpo_bruto = texto.replace('"MARCA"', valor).encode()
+
+    lidas = listar(provedor)
+
+    # O valor enorme descarta o registro; num campo acessório, só o campo se perde.
+    assert [t.id_externo for t in lidas] == (["boa"] if campo == "amount" else ["ruim", "boa"])
+
+
+def test_nome_de_conta_longo_e_cortado_no_limite_da_entidade(servidor, provedor):
+    conta = {"id": "c1", "type": "BANK", "balance": 1, "currencyCode": "BRL"}
+    servidor.contas = {"results": [{**conta, "name": "A" * 150}]}
+
+    [lida] = provedor.listar_contas("item-1")
+
+    assert lida.nome == "A" * 100
+
+
+def test_expoente_absurdo_descarta_so_o_registro_em_transacoes_e_contas(servidor, provedor):
+    texto = json.dumps(pagina(transacao("ruim", valor=1), transacao("boa", valor=2)))
+    servidor.corpo_bruto = texto.replace('"amount": 1,', '"amount": 1e999999999,').encode()
+    assert [t.id_externo for t in listar(provedor)] == ["boa"]
+
+    contas = [
+        {"id": i, "name": "Cartão", "type": "CREDIT", "balance": saldo, "currencyCode": "BRL"}
+        for i, saldo in (("ruim", 1), ("boa", 2))
+    ]
+    texto = json.dumps({"results": contas})
+    servidor.corpo_bruto = texto.replace('"balance": 1,', '"balance": 1e999999999,').encode()
+    assert [c.id_externo for c in provedor.listar_contas("item-1")] == ["boa"]
+
+
+def test_surrogado_solto_vira_interrogacao_e_o_emoji_continua(servidor, provedor):
+    servidor.paginas = [pagina(transacao(description="caf\ud800 \U0001f600"))]
+
+    [lida] = listar(provedor)
+
+    assert lida.descricao == "caf? \U0001f600"
+
+
+@pytest.mark.parametrize("vazio", ["", "  "])
+def test_registro_com_id_vazio_e_descartado_sem_perder_os_bons(servidor, provedor, vazio):
+    conta = {"name": "Corrente", "balance": 1, "currencyCode": "BRL", "type": "BANK"}
+    posicao = {"name": "CDB", "type": "FIXED_INCOME", "balance": 10, "currencyCode": "BRL"}
+    operacao = {"type": "BUY", "amount": 10, "quantity": 1, "date": "2026-10-01"}
+    servidor.contas = {"results": [{**conta, "id": vazio}, {**conta, "id": "boa"}]}
+    servidor.investimentos = {"results": [{**posicao, "id": vazio}, {**posicao, "id": "boa"}]}
+
+    assert [c.id_externo for c in provedor.listar_contas("item")] == ["boa"]
+    assert [i.id_externo for i in provedor.listar_investimentos("item")] == ["boa"]
+    servidor.paginas = [pagina(transacao(id=vazio), transacao(id="boa"))]
+    assert [t.id_externo for t in listar(provedor)] == ["boa"]
+    servidor.corpo_bruto = json.dumps(
+        {"results": [{**operacao, "id": vazio}, {**operacao, "id": "boa"}], "totalPages": 1}
+    ).encode()
+    assert [o.id_externo for o in provedor.listar_operacoes_do_investimento("i1")] == ["boa"]
+
+
+@pytest.mark.parametrize(
+    "pedir",
+    [
+        lambda p, id: p.listar_transacoes(id, date(2026, 10, 1)),
+        lambda p, id: p.listar_operacoes_do_investimento(id),
+    ],
+)
+def test_id_longo_demais_para_a_url_vira_provedor_indisponivel(provedor, pedir):
+    with pytest.raises(ProvedorIndisponivel):
+        pedir(provedor, "x" * 100_000)

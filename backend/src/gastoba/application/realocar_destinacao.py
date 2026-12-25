@@ -50,6 +50,7 @@ class RealocarDestinacao:
         tag_de_origem = Tag.de_texto(origem)
         tag_de_destino = Tag.de_texto(destino)
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             if uow.investimentos.obter(usuario_id, investimento_id) is None:
                 raise InvestimentoNaoEncontrado("Investimento não encontrado.")
             alocadas = uow.alocacoes.listar_da_posicao(usuario_id, investimento_id)

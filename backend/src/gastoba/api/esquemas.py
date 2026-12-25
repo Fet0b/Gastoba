@@ -5,11 +5,12 @@ na entrada, ``StrictStr`` só nesse campo (número JSON vira 422); nunca ``stric
 modelo inteiro, que faria os campos ``UUID`` e ``date`` rejeitarem o texto vindo do JSON.
 """
 
+import unicodedata
 from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StrictInt, StrictStr
+from pydantic import AfterValidator, BaseModel, Field, StrictInt, StrictStr
 
 from gastoba.domain.aparencia import Aparencia, IntensidadeDaCor, MarcaDoApp, TexturaDoFundo
 from gastoba.domain.categoria import CategoriaDoGasto
@@ -22,13 +23,25 @@ from gastoba.domain.movimento_de_investimento import TipoDeMovimento
 from gastoba.domain.recorrencia import TipoDeRecorrencia
 
 
+def _sem_caracteres_de_controle(texto: str) -> str:
+    """Recusa controles (NUL incluído) e surrogados soltos, que o banco não grava como texto."""
+    if any(unicodedata.category(c) in ("Cc", "Cs") for c in texto.strip()):
+        raise ValueError("O texto não pode ter caracteres de controle.")
+    return texto
+
+
+# Texto livre digitado pela pessoa. A regra fica aqui, e não nas entidades, porque elas também
+# recebem o texto do banco, que não se recusa.
+TextoLivre = Annotated[str, AfterValidator(_sem_caracteres_de_controle)]
+
+
 def dinheiro_para_texto(dinheiro: Dinheiro) -> str:
     """Quantia como string decimal com duas casas (ex.: ``"25.90"``, ``"-10.00"``)."""
     return format(dinheiro.em_reais, "f")
 
 
 class CriarContaRequisicao(BaseModel):
-    nome: str
+    nome: TextoLivre
     saldo_inicial: StrictStr = "0.00"
 
 
@@ -50,7 +63,7 @@ class ContaResposta(BaseModel):
 class RegistrarGastoRequisicao(BaseModel):
     conta_id: UUID
     valor: StrictStr
-    descricao: str
+    descricao: TextoLivre
     data: date
     categoria: CategoriaDoGasto
     tags: list[str] = []
@@ -166,7 +179,7 @@ class SincronizacaoResposta(BaseModel):
 class RegistrarGanhoRequisicao(BaseModel):
     conta_id: UUID
     valor: StrictStr
-    descricao: str
+    descricao: TextoLivre
     data: date
     tags: list[str] = []
 
@@ -188,7 +201,7 @@ class CriarRecorrenciaRequisicao(BaseModel):
     tipo: TipoDeRecorrencia
     conta_id: UUID
     valor: StrictStr
-    descricao: str
+    descricao: TextoLivre
     dia_do_mes: StrictInt
     inicio: date
     categoria: CategoriaDoGasto | None = None
@@ -198,7 +211,7 @@ class CriarRecorrenciaRequisicao(BaseModel):
 
 class AlterarRecorrenciaRequisicao(BaseModel):
     valor: StrictStr
-    descricao: str
+    descricao: TextoLivre
     dia_do_mes: StrictInt
     categoria: CategoriaDoGasto | None = None
     tags: list[str] = []
@@ -290,7 +303,7 @@ class CategoriaResposta(BaseModel):
 
 
 class CadastroRequisicao(BaseModel):
-    nome: str
+    nome: TextoLivre
     email: str
     senha: str
 
@@ -298,6 +311,11 @@ class CadastroRequisicao(BaseModel):
 class EntrarRequisicao(BaseModel):
     email: str
     senha: str
+
+
+class TrocarSenhaRequisicao(BaseModel):
+    senha_atual: str
+    senha_nova: str
 
 
 class UsuarioResposta(BaseModel):
@@ -394,7 +412,7 @@ class SessaoResposta(BaseModel):
 
 
 class CriarChaveDeApiRequisicao(BaseModel):
-    nome: str
+    nome: TextoLivre
     escopo: EscopoDaChave
     # Com fuso horário (ex.: "2026-12-31T23:59:59Z"); sem ele, 422 expiracao_invalida.
     expira_em: datetime | None = None

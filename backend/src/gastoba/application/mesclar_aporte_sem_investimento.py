@@ -27,6 +27,7 @@ class MesclarAporteSemInvestimento:
         if movimento_id == mantido_id:
             raise MesclaInvalida("Escolha outro aporte para mesclar.")
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             movimento = uow.movimentos_de_investimento.obter(usuario_id, movimento_id)
             mantido = uow.movimentos_de_investimento.obter(usuario_id, mantido_id)
             if movimento is None or mantido is None:

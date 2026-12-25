@@ -55,6 +55,18 @@ def test_email_ja_cadastrado_com_outra_caixa_e_recusado(
     assert hasher.hashes == 0
 
 
+def test_email_reservado_e_recusado_como_email_em_uso_sem_hash(unidade_de_trabalho, hasher):
+    cadastro = CadastrarUsuario(
+        unidade_de_trabalho, hasher, cadastro_aberto=True, email_reservado=Email("dono@x.com")
+    )
+
+    with pytest.raises(EmailJaCadastrado):
+        cadastro.executar(nome="Outra", email=" DONO@x.com", senha="senha-forte-1")
+
+    assert unidade_de_trabalho.confirmado.usuarios == {}
+    assert hasher.hashes == 0
+
+
 @pytest.mark.parametrize(
     ("nome", "email", "senha", "erro"),
     [

@@ -26,7 +26,9 @@ Toda rota exige credencial, exceto `GET /health`, `POST /auth/cadastro` e `POST 
 - A chave tem escopo `leitura` (só `GET`, `HEAD` e `OPTIONS`) ou `escrita` (também `POST`, `PUT` e `DELETE`). A sessão tem tudo. O segredo da chave aparece **uma única vez**, na criação. As rotas de `/chaves-de-api`, `POST /movimentos-de-investimento/{id}/desfazer-classificacao` e `DELETE /movimentos-de-investimento/{id}/caixinhas` só aceitam sessão; com uma chave, respondem 403 `acesso_negado`.
 - **Proteção contra CSRF**: uma requisição autenticada por **cookie** que escreve (`POST`, `PUT`, `DELETE`) precisa do cabeçalho `X-Gastoba-Requisicao: 1`; sem ele, 403 `requisicao_invalida_origem`. Com `Authorization: Bearer` o cabeçalho não é exigido.
 - Token ausente, malformado, expirado ou revogado: 401 `nao_autenticado`, com `WWW-Authenticate: Bearer`.
-- **Limite de tentativas de login**: depois de `GASTOBA_TENTATIVAS_DE_LOGIN` falhas (padrão 5) em 15 minutos, por e-mail e por IP, responde 429 `muitas_tentativas` com `Retry-After`.
+- **Sem cache**: toda resposta traz `Cache-Control: no-store`.
+- **Limite de tentativas de login**: depois de `GASTOBA_TENTATIVAS_DE_LOGIN` falhas (padrão 5) em 15 minutos para o mesmo e-mail e IP (ou 5 vezes isso de um IP, ou 20 vezes para um e-mail), responde 429 `muitas_tentativas` com `Retry-After`. Um bloco IPv6 /64 conta como um só IP, e um IPv4 mapeado em IPv6 é o próprio IPv4. Com a memória do limitador cheia de chaves bloqueadas, uma chave nova também recebe 429 até a primeira liberar.
+- **Pedidos simultâneos**: uma transação importada é tratada uma só vez (os demais pedidos recebem 409 sem gravar nada), e as escritas de investimento e de recorrência que dependem do que leram são avaliadas uma de cada vez por pessoa: o pedido repetido segue as regras de negócio sobre o resultado do primeiro (desfazer a classificação por um movimento que já saiu, por exemplo, é 404 `movimento_de_investimento_nao_encontrado`).
 - **Cadastro fechado por padrão**: `POST /auth/cadastro` responde 403 `cadastro_fechado` até `GASTOBA_CADASTRO_ABERTO=true`. O primeiro usuário vem do comando administrativo `python -m gastoba.administracao criar-usuario`.
 - **CORS**: só as origens de `GASTOBA_ORIGENS_PERMITIDAS` (com credenciais); métodos `GET`, `POST`, `PUT` e `DELETE`.
 
@@ -59,6 +61,7 @@ Erros de validação da requisição trazem também `detalhes`, sem ecoar o valo
 | Sem credencial, ou token inválido, expirado ou revogado | 401 | `nao_autenticado` |
 | E-mail inexistente ou senha errada no login (mesma resposta) | 401 | `credenciais_invalidas` |
 | Chave sem o escopo do método, gerindo chaves ou desfazendo classificação de investimento | 403 | `acesso_negado` |
+| Trocar a senha com a senha atual errada | 422 | `senha_atual_incorreta` |
 | Cadastro com o cadastro fechado | 403 | `cadastro_fechado` |
 | Matiz fora de 0 a 359 ou nome do app vazio, com mais de 20 caracteres ou não imprimível | 422 | `aparencia_invalida` |
 | Guardado nas metas com caixinha repetida, inexistente ou mais de 20 marcações | 422 | `guardado_invalido` |
@@ -79,6 +82,9 @@ Erros de validação da requisição trazem também `detalhes`, sem ecoar o valo
 | Aporte ou resgate inexistente ou de outro usuário | 404 | `movimento_de_investimento_nao_encontrado` |
 | Associar movimento que já tem investimento | 409 | `movimento_ja_associado` |
 | Desfazer movimento sem origem segura, com caixa indisponível, ou usar o DELETE para origem diferente de saldo inicial | 409 | `movimento_nao_desfazivel` |
+| Desfazer o tratamento de um aporte cuja transação já tem outra classificação (lançamento, transferência, ligação da bolsa ou descarte) | 409 | `movimento_nao_desfazivel` |
+| Desfazer ou reclassificar uma transação cujo aporte foi excluído, mesclado ou mantido numa mescla, sem desfazer o tratamento antes | 409 | `movimento_nao_desfazivel` |
+| Texto livre (nome de conta, de pessoa ou de chave; descrição) com caractere de controle ou surrogado solto | 422 | `requisicao_invalida` |
 | Desfazer transação dividida sem confirmar a divisão inteira | 409 | `divisao_exige_confirmacao` |
 | Realocação inexistente ou de outro investimento | 404 | `realocacao_nao_encontrada` |
 | Desfazer realocação ou saldo inicial cujo valor a destinação já não tem | 422 | `principal_insuficiente` |
@@ -91,7 +97,7 @@ Erros de validação da requisição trazem também `detalhes`, sem ecoar o valo
 | Nome de conta repetido | 409 | `conta_ja_existe` |
 | Apelido da conta vazio, com mais de 40 caracteres ou não imprimível | 422 | `apelido_invalido` |
 | Apelido já usado em outra conta da mesma pessoa | 409 | `apelido_ja_existe` |
-| E-mail já cadastrado | 409 | `email_ja_cadastrado` |
+| E-mail já cadastrado, ou reservado à pessoa dona da importação bancária (criada só pelo comando administrativo) | 409 | `email_ja_cadastrado` |
 | `inicio` depois de `fim` | 422 | `periodo_invalido` |
 | Valor inválido (zero, negativo, vírgula, acima do limite) | 422 | `valor_invalido` |
 | Descrição vazia ou longa demais (acima de 200) | 422 | `descricao_invalida` |
@@ -105,7 +111,7 @@ Erros de validação da requisição trazem também `detalhes`, sem ecoar o valo
 | E-mail inválido | 422 | `email_invalido` |
 | Senha fora de 10 a 128 caracteres | 422 | `senha_invalida` |
 | Nome da chave inválido | 422 | `nome_de_chave_invalido` |
-| Expiração da chave que não fica depois da criação | 422 | `expiracao_invalida` |
+| Expiração da chave que não fica depois da criação, ou fora do calendário | 422 | `expiracao_invalida` |
 | Recorrência fora das regras (dia, categoria, fim, início antigo demais, mais de 50 ativas) | 422 | `recorrencia_invalida` |
 | Percentual de meta fora de 1 a 100 | 422 | `percentual_invalido` |
 | Soma das metas acima de 100% | 422 | `percentuais_excedem_100` |
@@ -197,6 +203,31 @@ Erros possíveis: `401`, `429`, `422`.
 Resposta **204** (sem corpo).
 
 Erros possíveis: `401`, `403`.
+
+#### `POST /auth/sair-dos-outros-aparelhos`
+
+Encerra todas as sessões da pessoa, menos a que fez o pedido. Só sessão (chave de API recebe 403). As chaves de API não mudam.
+
+Resposta **204** (sem corpo).
+
+Erros possíveis: `401`, `403`.
+
+#### `PUT /auth/senha`
+
+Troca a senha e encerra as outras sessões da pessoa. Só sessão (chave de API recebe 403). As chaves de API não mudam. Depois de `GASTOBA_TENTATIVAS_DE_LOGIN` erros da senha atual em 15 minutos, a sessão que errou recebe 429.
+
+Corpo: `TrocarSenhaRequisicao`
+
+**`TrocarSenhaRequisicao`**
+
+| Campo | Tipo | Obrigatório |
+|---|---|---|
+| `senha_atual` | texto | sim |
+| `senha_nova` | texto (10 a 128 caracteres) | sim |
+
+Resposta **204** (sem corpo).
+
+Erros possíveis: `401`, `403`, `422`, `429`.
 
 #### `GET /auth/eu`
 
@@ -654,6 +685,8 @@ Erros possíveis: `401`, `403`, `404`, `422`.
 
 ### Importação bancária
 
+O que o provedor manda passa por conferência antes de ser gravado: o registro malformado ou fora de faixa (data fora de 2000 a 2100, número absurdo) é descartado e contado no log sem dados, o nome de conta longo é cortado em 100 caracteres, a taxa de magnitude absurda é tratada como ausente, e a falha de uma conta soma em `falhas` sem impedir as seguintes.
+
 #### `GET /transacoes-importadas`
 
 | Parâmetro | Em | Tipo | Obrigatório |
@@ -1003,7 +1036,7 @@ A prévia continua necessária para confirmar divisões, dependências e a vers�
 - `/vinculos-das-destinacoes` foi removida (GET/PUT/DELETE retornam 404); investimentos e partes novas não recebem categoria. Colunas históricas são preservadas.
 - `POST /gastos/{id}/coberturas` com `movimento_id` continua ligando a compra a um resgate existente e tagueado, independente de categoria antiga. Valor limitado ao restante da compra e ao valor livre da tag nesse resgate; não cria resgate nem altera saldo/posição. Sem `movimento_id`, só reserva histórica da categoria é válida; sem reserva disponível, 422 `cobertura_invalida`. Desfazer libera o resgate.
 - `POST /transacoes-importadas/{id}/ignorar`: corpo opcional `{ "motivo": "transferencia_entre_contas" }`; sem corpo ou motivo nulo mantém compatibilidade. 204 no sucesso, 422 para motivo inválido, 409 para transação já tratada. Não cria lançamentos, transferências ou mudanças de saldo.
-- `GET /transacoes-importadas` acrescenta `motivo_ignorada` nulo, `transferencia_entre_contas` ou `movimento_interno_da_conta` (071: a aplicação e o resgate automáticos da conta investimentos, gravados já ignorados pela sincronização e fora de `transacoes_novas`); filtro opcional `motivo=...`, combinado com `estado=ignorada`. Restaurar limpa o motivo e volta a pendente, exceto no movimento interno da conta: restaurar, aceitar, aceitar em lote ou dividir uma transação ignorada respondem 409 `transacao_ja_tratada` (o estado é conferido antes das regras de natureza). `POST .../ignorar` continua aceitando só `transferencia_entre_contas`. Permissões do dono da importação permanecem.
+- `GET /transacoes-importadas` acrescenta `motivo_ignorada` nulo, `transferencia_entre_contas` ou `movimento_interno_da_conta` (a aplicação e o resgate automáticos da conta investimentos, gravados já ignorados pela sincronização e fora de `transacoes_novas`); filtro opcional `motivo=...`, combinado com `estado=ignorada`. O movimento interno exige que a descrição só tenha palavras do banco (operação, produtos, bancos, corretoras) e números, sem nome ou documento do outro lado, estabelecimento, cartão nem tipo de operação com terceiro (PIX, boleto etc.). Restaurar limpa o motivo e volta a pendente, também no movimento interno, que passa então a poder ser aceito como gasto ou ganho e não volta a ser ignorado; aceitar, aceitar em lote ou dividir uma transação ignorada respondem 409 `transacao_ja_tratada` (o estado é conferido antes das regras de natureza). `POST .../ignorar` continua aceitando só `transferencia_entre_contas`. Permissões do dono da importação permanecem.
 - `GET /investimentos/resumo` acrescenta `aportes_sem_destino: {total: string decimal, quantidade: inteiro}`: aportes do próprio usuário, sem partes de destinação e fora de saldo inicial, inclusive sem posição. É um resumo de movimentos, separado do total de saldo das posições; nenhuma tag é criada automaticamente.
 
 ## Reaplicação confirmada de resgates — 057

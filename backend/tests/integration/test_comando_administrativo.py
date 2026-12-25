@@ -2,6 +2,7 @@ import io
 import os
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -10,6 +11,7 @@ from gastoba.domain.conta import Conta
 from gastoba.domain.dinheiro import Dinheiro
 from gastoba.domain.email import Email
 from gastoba.domain.senha import SenhaEmClaro
+from gastoba.domain.sessao import Sessao
 from gastoba.domain.usuario import ID_USUARIO_PADRAO, Usuario
 from gastoba.infrastructure.configuracoes import Configuracoes
 from gastoba.infrastructure.persistencia.banco import criar_engine, criar_fabrica_de_sessoes
@@ -263,3 +265,44 @@ def test_modulo_executavel_com_senha_do_ambiente(configuracoes, tmp_path):
     assert SENHA not in processo.stdout + processo.stderr
     usuario = _usuario_por_email(configuracoes, "ana@x.com")
     assert HasherDeSenhaScrypt().verificar(SenhaEmClaro(SENHA), usuario.senha_hash)
+
+
+def _redefinir(configuracoes, email, senhas):
+    digitadas = iter(senhas)
+    saida, erros = io.StringIO(), io.StringIO()
+    codigo = principal(
+        ["redefinir-senha", "--email", email],
+        ambiente={},
+        ler_senha=lambda _pergunta: next(digitadas),
+        configuracoes=configuracoes,
+        hasher=HASHER,
+        saida=saida,
+        erros=erros,
+    )
+    return codigo, saida.getvalue() + erros.getvalue()
+
+
+def test_redefinir_senha_troca_a_senha_e_encerra_as_sessoes(configuracoes):
+    assert _executar(configuracoes, "--email", "ana@x.com", "--nome", "Ana")[0] == 0
+    usuario = _usuario_por_email(configuracoes, "ana@x.com")
+    agora = datetime(2026, 11, 1, tzinfo=UTC)
+    with _unidade(configuracoes) as uow:
+        uow.sessoes.adicionar(Sessao(usuario.id, "a" * 64, agora, agora + timedelta(hours=12)))
+        uow.commit()
+    nova = "senha-redefinida-1"
+
+    codigo, texto = _redefinir(configuracoes, " ANA@x.com", (nova, nova))
+
+    assert codigo == 0, texto
+    assert nova not in texto
+    usuario = _usuario_por_email(configuracoes, "ana@x.com")
+    assert HASHER.verificar(SenhaEmClaro(nova), usuario.senha_hash)
+    with _unidade(configuracoes) as uow:
+        assert uow.sessoes.obter_por_hash("a" * 64).revogada is True
+
+
+def test_redefinir_senha_de_quem_nao_existe_falha(configuracoes):
+    codigo, texto = _redefinir(configuracoes, "ninguem@x.com", (SENHA, SENHA))
+
+    assert codigo == 1
+    assert "Usuário não encontrado" in texto

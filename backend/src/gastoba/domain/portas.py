@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -47,6 +47,14 @@ from gastoba.domain.usuario import Usuario
 
 
 class RepositorioDeUsuarios(Protocol):
+    def bloquear(self, usuario_id: UUID) -> None:
+        """Serializa as escritas da pessoa até o fim da unidade de trabalho.
+
+        Chame antes da primeira leitura: o que se lê depois não muda por outra requisição.
+        Não segure a trava durante trabalho lento (hash de senha, chamada ao provedor).
+        """
+        ...
+
     def obter(self, id: UUID) -> Usuario | None: ...
 
     def garantir(self, usuario: Usuario) -> None:
@@ -308,7 +316,12 @@ class RepositorioDeTransacoesImportadas(Protocol):
         """Do usuário no estado dado, por data decrescente e, no empate, por id."""
         ...
 
-    def atualizar_estado(self, transacao: TransacaoImportada) -> None: ...
+    def atualizar_estado(self, transacao: TransacaoImportada) -> None:
+        """Grava o estado e o motivo da transação lida (ou adicionada) nesta unidade de trabalho.
+
+        ``TransacaoJaTratada`` se outra requisição mudou o estado depois da leitura.
+        """
+        ...
 
     def data_mais_recente(self, conta_id: UUID) -> date | None:
         """A data da transação mais recente já importada para a conta, em qualquer estado."""
@@ -595,6 +608,10 @@ class RepositorioDeSessoes(Protocol):
 
     def revogar(self, id: UUID) -> None: ...
 
+    def revogar_do_usuario(self, usuario_id: UUID, exceto: str | None = None) -> None:
+        """Revoga as sessões da pessoa, menos a do hash ``exceto``, se informado."""
+        ...
+
 
 class RepositorioDeChavesDeApi(Protocol):
     def adicionar(self, chave: ChaveDeApi) -> None: ...
@@ -680,6 +697,14 @@ class RepositorioDeTratamentos(Protocol):
     def ativo_do_movimento(
         self, usuario_id: UUID, movimento_id: UUID
     ) -> TratamentoDeAporte | None: ...
+
+    def dos_movimentos(
+        self, usuario_id: UUID, movimento_ids: list[UUID]
+    ) -> list[TratamentoDeAporte]:
+        """Ativos e desfeitos que apontam para um destes movimentos (tratado ou mantido)."""
+        ...
+
+    def remover(self, usuario_id: UUID, tratamento_id: UUID) -> None: ...
 
     def listar(self, usuario_id: UUID) -> list[TratamentoDeAporte]: ...
 
@@ -851,6 +876,8 @@ class TransacaoExterna:
     id_da_fatura: str | None = None
     parcela_numero: int | None = None
     parcela_total: int | None = None
+    # Há nome, documento ou estabelecimento de terceiro: só o sim ou não, nunca o dado.
+    com_terceiro: bool = False
 
 
 class ProvedorOpenFinance(Protocol):
@@ -916,8 +943,10 @@ class Relogio(Protocol):
 class LimitadorDeTentativas(Protocol):
     """Limita tentativas de entrar por chave (ex.: ``email:<e-mail>``, ``origem:<ip>``)."""
 
-    def registrar_tentativa(self, chaves: Sequence[str]) -> None:
+    def registrar_tentativa(self, folgas: Mapping[str, int]) -> None:
         """Conta uma tentativa para cada chave, de forma atômica.
+
+        O valor é a folga da chave: quantas vezes o limite configurado ela aceita na janela.
 
         Levanta ``MuitasTentativas``, sem contar nada, se alguma chave já atingiu o limite.
         """

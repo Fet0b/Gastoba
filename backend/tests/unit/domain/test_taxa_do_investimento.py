@@ -5,6 +5,13 @@ import pytest
 from gastoba.domain.taxa_do_investimento import TaxaDoInvestimento, taxa_do_registro
 
 
+@pytest.mark.parametrize("absurda", [10**40, "1e40", "1e-999999", 10_001, "0.00000000001"])
+def test_taxa_de_magnitude_absurda_e_como_taxa_ausente(absurda):
+    assert taxa_do_registro(absurda, "CDI", None) is None
+    assert taxa_do_registro(None, None, absurda) is None
+    assert taxa_do_registro(100, "CDI", absurda) == TaxaDoInvestimento(Decimal(100), "CDI", None)
+
+
 def test_percentual_do_indexador_sem_adicional():
     assert taxa_do_registro(101.2, "CDI", 0) == TaxaDoInvestimento(Decimal("101.2"), "CDI", None)
 

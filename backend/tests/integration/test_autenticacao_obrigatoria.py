@@ -118,6 +118,8 @@ ROTAS_DE_NEGOCIO = [
     ("GET", "/categorias"),
     ("GET", "/auth/eu"),
     ("POST", "/auth/sair"),
+    ("POST", "/auth/sair-dos-outros-aparelhos"),
+    ("PUT", "/auth/senha"),
     ("GET", "/chaves-de-api"),
     ("POST", "/chaves-de-api"),
     ("DELETE", f"/chaves-de-api/{uuid4()}"),
@@ -261,6 +263,8 @@ def chave_de_api_valida(cliente, autenticar, request):
         ("DELETE", f"/gastos/{uuid4()}/coberturas/{uuid4()}", None),
         ("POST", f"/movimentos-de-investimento/{uuid4()}/desfazer-classificacao", None),
         ("DELETE", f"/movimentos-de-investimento/{uuid4()}/caixinhas", None),
+        ("POST", "/auth/sair-dos-outros-aparelhos", None),
+        ("PUT", "/auth/senha", {"senha_atual": "senha-atual-1", "senha_nova": "senha-nova-12"}),
     ],
 )
 def test_rota_de_revisao_ou_cobertura_recusa_chave_de_api_valida(

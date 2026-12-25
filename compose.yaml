@@ -18,6 +18,9 @@ services:
       # Origens (frontends) que podem chamar a API pelo navegador, em JSON.
       GASTOBA_ORIGENS_PERMITIDAS: '["http://localhost:5173"]'
       GASTOBA_NOME_USUARIO_PADRAO: ${GASTOBA_NOME_USUARIO_PADRAO:-Usuário}
+      # Só com um proxy reverso na frente: o endereço ou a faixa DELE, para o limite de login
+      # enxergar cada aparelho (veja SECURITY.md).
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
     volumes:
       - dados:/dados
     restart: unless-stopped

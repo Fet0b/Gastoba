@@ -74,6 +74,7 @@ class CorrigirEspelhosDaContaInvestimentos:
     def executar(self, usuario_id: UUID, *, aplicar: bool) -> RelatorioDosEspelhos:
         relatorio = RelatorioDosEspelhos()
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             # Lista tudo antes de mexer: corrigir muda o estado, e o espelho não conta duas vezes.
             conta_remunerada = NaturezaDoMovimento.CONTA_REMUNERADA
             espelhos = [
@@ -81,6 +82,7 @@ class CorrigirEspelhosDaContaInvestimentos:
                 for estado in EstadoDaTransacaoImportada
                 for transacao in uow.transacoes_importadas.listar(usuario_id, estado)
                 if natureza_da_descricao(transacao.descricao) == conta_remunerada
+                and not transacao.com_terceiro
             ]
             for transacao in espelhos:
                 self._corrigir(uow, usuario_id, transacao, relatorio)

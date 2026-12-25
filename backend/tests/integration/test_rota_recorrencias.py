@@ -3,6 +3,12 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from gastoba.domain.recorrencia import LIMITE_DE_RECORRENCIAS_ATIVAS
+from gastoba.infrastructure.persistencia.repositorios import (
+    RepositorioDeGanhosSqlAlchemy,
+    RepositorioDeRecorrenciasSqlAlchemy,
+)
+
 INICIO = "2026-01-01"
 FIM = "2026-12-31"
 
@@ -308,3 +314,34 @@ def test_gastos_gerados_trazem_o_recorrencia_id(cliente_autenticado):
     gastos = _gastos(cliente_autenticado)
 
     assert gastos and all(g["recorrencia_id"] == recorrencia["id"] for g in gastos)
+
+
+def test_criacoes_simultaneas_nao_passam_do_limite_de_ativas(cliente_autenticado, em_paralelo):
+    conta = _criar_conta(cliente_autenticado)
+    for _ in range(LIMITE_DE_RECORRENCIAS_ATIVAS - 1):
+        assert _criar(cliente_autenticado, conta, inicio="2027-01-01").status_code == 201
+
+    codigos = em_paralelo(
+        RepositorioDeRecorrenciasSqlAlchemy,
+        "contar_ativas",
+        lambda _: _criar(cliente_autenticado, conta, inicio="2027-01-01").status_code,
+    )
+
+    assert sorted(codigos) == [201, 422, 422, 422]
+
+
+def test_criacoes_simultaneas_geram_cada_mes_uma_vez_e_respondem_201(
+    cliente_autenticado, em_paralelo
+):
+    conta = _criar_conta(cliente_autenticado)
+
+    codigos = em_paralelo(
+        RepositorioDeGanhosSqlAlchemy,
+        "competencias_geradas",
+        lambda i: _criar(cliente_autenticado, conta, descricao=f"Salário {i}").status_code,
+    )
+
+    assert codigos == [201] * 4
+    # Quatro recorrências, cada uma de agosto a outubro.
+    assert len(_ganhos(cliente_autenticado)) == 12
+    assert _saldo(cliente_autenticado, conta) == "60000.00"

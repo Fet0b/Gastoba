@@ -23,6 +23,7 @@ class AlocarCaixinha:
         self, usuario_id: UUID, investimento_id: UUID, destinacoes: Sequence[Destinacao]
     ) -> None:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             investimento = uow.investimentos.obter(usuario_id, investimento_id)
             if investimento is None:
                 raise InvestimentoNaoEncontrado("Investimento não encontrado.")

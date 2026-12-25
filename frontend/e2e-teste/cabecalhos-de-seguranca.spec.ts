@@ -9,6 +9,11 @@ const ESPERADOS: Record<string, string> = {
   "referrer-policy": "no-referrer",
 };
 
+test("as respostas da API não ficam no cache", async ({ request }) => {
+  const resposta = await request.get("/api/health");
+  expect(resposta.headers()["cache-control"]).toBe("no-store");
+});
+
 test("o nginx envia os cabeçalhos de segurança em todo tipo de resposta", async ({ request }) => {
   const inicio = await request.get("/");
   const html = await inicio.text();

@@ -53,6 +53,7 @@ class ReclassificarTransacaoImportada:
         if rotulo in _EXIGEM_INVESTIMENTO and investimento_id is None:
             raise TransacaoImportadaInvalida("Escolha o investimento desta operação.")
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             desfazer_sem_confirmar(
                 uow,
                 usuario_id,

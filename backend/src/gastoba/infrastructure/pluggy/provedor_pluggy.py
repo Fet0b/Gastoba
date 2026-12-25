@@ -10,16 +10,17 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from gastoba.domain.conta import TipoDaConta, final_do_numero_de
+from gastoba.domain.conta import TAMANHO_MAXIMO_DO_NOME_DA_CONTA, TipoDaConta, final_do_numero_de
 from gastoba.domain.dinheiro import Dinheiro
 from gastoba.domain.excecoes import ProvedorIndisponivel, ValorInvalido
-from gastoba.domain.mes import FUSO_DO_NEGOCIO
+from gastoba.domain.mes import ANOS_PLAUSIVEIS, FUSO_DO_NEGOCIO
 from gastoba.domain.portas import (
     ContaExterna,
     InvestimentoExterno,
     OperacaoExterna,
     TransacaoExterna,
 )
+from gastoba.domain.quantidade_observada import EXPOENTE_MAXIMO
 from gastoba.domain.transacao_importada import SentidoDaTransacao
 
 _registro = logging.getLogger(__name__)
@@ -96,18 +97,20 @@ class ProvedorPluggy:
         transacoes: list[TransacaoExterna] = []
         # A rota por página (/transactions) foi descontinuada: a v2 pagina por cursor.
         cursor: str | None = None
+        descartes: Counter[str] = Counter()
         for _ in range(LIMITE_DE_PAGINAS):
             parametros = {"accountId": id_da_conta, "dateFrom": desde.isoformat()}
             if cursor is not None:
                 parametros["after"] = cursor
             corpo = self._obter("/v2/transactions", parametros)
             for dado in _lista(corpo, "results", "/v2/transactions"):
-                transacao = _transacao_de(dado)
+                transacao = _transacao_de(dado, descartes)
                 if transacao is not None:
                     transacoes.append(transacao)
             cursor = _cursor_de(corpo.get("next"))
             if cursor is None:
                 break
+        _avisar_descartes("transações", descartes)
         return transacoes
 
     def listar_operacoes_do_investimento(self, id_do_investimento: str) -> list[OperacaoExterna]:
@@ -166,7 +169,8 @@ class ProvedorPluggy:
                 json=corpo,
                 headers=cabecalhos,
             )
-        except httpx.HTTPError as erro:
+        # ``InvalidURL`` não é ``HTTPError``: um id longo demais do provedor nem vira pedido.
+        except (httpx.HTTPError, httpx.InvalidURL) as erro:
             # Sem `from erro`: o texto do erro pode trazer a URL e os parâmetros.
             raise _falha(caminho, f"rede {type(erro).__name__}") from None
 
@@ -191,12 +195,31 @@ def _corpo_de(resposta: httpx.Response, caminho: str) -> dict[str, Any]:
     if resposta.status_code != httpx.codes.OK:
         raise _falha(caminho, f"http {resposta.status_code}")
     try:
-        corpo = resposta.json(parse_float=Decimal)
-    except ValueError:
+        corpo = resposta.json(parse_float=Decimal, parse_int=_inteiro)
+        if b"\\ud" in resposta.content.lower():
+            corpo = _sem_surrogados(corpo)
+    except ValueError, RecursionError:
         raise _falha(caminho, "resposta invalida") from None
     if not isinstance(corpo, dict):
         raise _falha(caminho, "resposta invalida")
     return corpo
+
+
+def _inteiro(texto: str) -> int | Decimal:
+    # ``int`` recusa milhares de dígitos, o que invalidaria a resposta inteira; como ``Decimal``,
+    # só o registro com o número absurdo é descartado.
+    return int(texto) if len(texto) <= EXPOENTE_MAXIMO else Decimal(texto)
+
+
+def _sem_surrogados(valor: Any) -> Any:
+    """Troca por ``?`` o surrogado solto (``"\\ud800"``), que o JSON aceita e o banco não grava."""
+    if isinstance(valor, str):
+        return valor.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(valor, list):
+        return [_sem_surrogados(item) for item in valor]
+    if isinstance(valor, dict):
+        return {_sem_surrogados(chave): _sem_surrogados(item) for chave, item in valor.items()}
+    return valor
 
 
 def _lista(corpo: dict[str, Any], campo: str, caminho: str) -> list[dict[str, Any]]:
@@ -217,7 +240,14 @@ def _cursor_de(proxima: object) -> str | None:
 def _decimal(valor: object) -> Decimal | None:
     if isinstance(valor, bool) or not isinstance(valor, int | Decimal):
         return None
-    return Decimal(valor)
+    numero = Decimal(valor)
+    # Com um expoente absurdo (1e999999999), até ``abs`` e a troca de sinal estouram.
+    return numero if abs(numero.adjusted()) <= EXPOENTE_MAXIMO else None
+
+
+def _id_de(valor: object) -> str | None:
+    """O id do provedor; vazio é como ausente, porque o domínio não o aceita."""
+    return valor if isinstance(valor, str) and valor.strip() else None
 
 
 def _avisar_descartes(o_que: str, descartes: Counter[str]) -> None:
@@ -229,10 +259,10 @@ def _avisar_descartes(o_que: str, descartes: Counter[str]) -> None:
 
 def _conta_de(dado: dict[str, Any], descartes: Counter[str]) -> ContaExterna | None:
     """Conta bancária ou cartão em reais; o que não serve é contado em ``descartes``."""
-    id_externo = dado.get("id")
+    id_externo = _id_de(dado.get("id"))
     nome = dado.get("name")
     saldo = _decimal(dado.get("balance"))
-    if not isinstance(id_externo, str) or not isinstance(nome, str) or saldo is None:
+    if id_externo is None or not isinstance(nome, str) or saldo is None:
         descartes["sem_saldo"] += 1
         return None
     if dado.get("currencyCode") != "BRL":
@@ -251,7 +281,7 @@ def _conta_de(dado: dict[str, Any], descartes: Counter[str]) -> ContaExterna | N
     try:
         return ContaExterna(
             id_externo=id_externo,
-            nome=nome.strip() or "Conta",
+            nome=nome.strip()[:TAMANHO_MAXIMO_DO_NOME_DA_CONTA].strip() or "Conta",
             saldo=_dinheiro(saldo),
             tipo=tipo_da_conta,
             # Só os quatro últimos dígitos saem daqui; um número ruim apenas fica sem final.
@@ -264,10 +294,10 @@ def _conta_de(dado: dict[str, Any], descartes: Counter[str]) -> ContaExterna | N
 
 def _investimento_de(dado: dict[str, Any], descartes: Counter[str]) -> InvestimentoExterno | None:
     """Posição de investimento em reais; guarda o registro inteiro, nada é jogado fora."""
-    id_externo = dado.get("id")
+    id_externo = _id_de(dado.get("id"))
     nome = dado.get("name")
     tipo = dado.get("type")
-    if not isinstance(id_externo, str) or not isinstance(nome, str) or not isinstance(tipo, str):
+    if id_externo is None or not isinstance(nome, str) or not isinstance(tipo, str):
         descartes["tipo"] += 1
         return None
     saldo = _decimal(dado.get("balance"))
@@ -295,21 +325,12 @@ def _investimento_de(dado: dict[str, Any], descartes: Counter[str]) -> Investime
         return None
 
 
-def _data_de(valor: object) -> date | None:
-    if isinstance(valor, str) and len(valor) >= 10:
-        try:
-            return date.fromisoformat(valor[:10])
-        except ValueError:
-            return None
-    return None
-
-
 def _operacao_de(dado: dict[str, Any], descartes: Counter[str]) -> OperacaoExterna | None:
-    id_externo = dado.get("id")
+    id_externo = _id_de(dado.get("id"))
     tipo = dado.get("type")
     data = _data_de(dado.get("date"))
     bruto = _decimal(dado.get("amount"))
-    if not isinstance(id_externo, str) or not isinstance(tipo, str) or data is None:
+    if id_externo is None or not isinstance(tipo, str) or data is None:
         descartes["tipo"] += 1
         return None
     if bruto is None:
@@ -366,14 +387,18 @@ def _dinheiro_opcional(valor: object) -> Dinheiro | None:
         return None
 
 
-def _transacao_de(dado: dict[str, Any]) -> TransacaoExterna | None:
-    """Transação já postada, em reais e com valor representável; as demais são ignoradas."""
+def _transacao_de(dado: dict[str, Any], descartes: Counter[str]) -> TransacaoExterna | None:
+    """Transação já postada, em reais e com valor representável; as demais são ignoradas, e a
+    malformada é contada em ``descartes``."""
     if dado.get("status") != "POSTED" or dado.get("currencyCode", "BRL") != "BRL":
         return None
     valor = _decimal(dado.get("amount"))
-    identificador = dado.get("providerId") or dado.get("id")
+    identificador = _id_de(dado.get("providerId")) or _id_de(dado.get("id"))
     data = _data_de(dado.get("date"))
-    if valor is None or valor == 0 or not isinstance(identificador, str) or data is None:
+    if valor is None or identificador is None or data is None:
+        descartes["campos"] += 1
+        return None
+    if valor == 0:
         return None
     tipo = dado.get("type")
     if tipo == "DEBIT":
@@ -386,6 +411,7 @@ def _transacao_de(dado: dict[str, Any]) -> TransacaoExterna | None:
     try:
         dinheiro = Dinheiro.de_reais(abs(valor))
     except ValorInvalido, InvalidOperation:
+        descartes["valor"] += 1
         return None
     descricao = dado.get("description")
     operacao = dado.get("operationType")
@@ -396,11 +422,40 @@ def _transacao_de(dado: dict[str, Any]) -> TransacaoExterna | None:
         data=data,
         sentido=sentido,
         tipo_de_operacao=operacao if isinstance(operacao, str) else None,
+        com_terceiro=_ha_terceiro(dado, sentido),
+    )
+
+
+def _objeto(valor: object) -> dict[str, Any]:
+    return valor if isinstance(valor, dict) else {}
+
+
+def _ha_terceiro(dado: dict[str, Any], sentido: SentidoDaTransacao) -> bool:
+    """Há nome ou documento de quem recebeu (saída) ou de quem pagou (entrada), ou dados do
+    estabelecimento. Só o sim ou não sai daqui: nada disso é guardado (Art. IV).
+    """
+    lado = "receiver" if sentido == SentidoDaTransacao.SAIDA else "payer"
+    pessoa = _objeto(_objeto(dado.get("paymentData")).get(lado))
+    estabelecimento = _objeto(dado.get("merchant"))
+    return any(
+        (
+            pessoa.get("name"),
+            pessoa.get("documentNumber"),
+            estabelecimento.get("name"),
+            estabelecimento.get("businessName"),
+            estabelecimento.get("cnpj"),
+        )
     )
 
 
 def _data_de(texto: object) -> date | None:
-    """Data da transação: meia-noite UTC é o próprio dia; outros horários vão para Brasília."""
+    """Data do registro; fora dos anos plausíveis é como se não houvesse."""
+    data = _dia_de(texto)
+    return data if data is not None and data.year in ANOS_PLAUSIVEIS else None
+
+
+def _dia_de(texto: object) -> date | None:
+    """O dia do instante: meia-noite UTC é o próprio dia; outros horários vão para Brasília."""
     if not isinstance(texto, str):
         return None
     try:
@@ -409,7 +464,10 @@ def _data_de(texto: object) -> date | None:
         return None
     if instante.tzinfo is None:
         return instante.date()
-    instante = instante.astimezone(UTC)
-    if (instante.hour, instante.minute, instante.second, instante.microsecond) == (0, 0, 0, 0):
-        return instante.date()
-    return instante.astimezone(ZoneInfo(FUSO_DO_NEGOCIO)).date()
+    try:
+        instante = instante.astimezone(UTC)
+        if (instante.hour, instante.minute, instante.second, instante.microsecond) == (0, 0, 0, 0):
+            return instante.date()
+        return instante.astimezone(ZoneInfo(FUSO_DO_NEGOCIO)).date()
+    except OverflowError:  # nos limites do calendário, a troca de fuso sai dele
+        return None

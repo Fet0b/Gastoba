@@ -92,5 +92,6 @@ class DesfazerCasamento:
 
     def executar(self, usuario_id: UUID, casamento_id: UUID) -> None:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             desfazer_casamento_na_unidade(uow, usuario_id, casamento_id)
             uow.commit()

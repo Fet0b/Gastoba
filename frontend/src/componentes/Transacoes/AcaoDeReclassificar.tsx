@@ -8,6 +8,7 @@ import { Botao } from "../Botao/Botao";
 import { Seletor } from "../Campo/Seletor";
 import { Dialogo } from "../Dialogo/Dialogo";
 import type { ItemDoMenu } from "../MenuDeAcoes/MenuDeAcoes";
+import estilosDaLinha from "./Transacoes.module.css";
 
 const OPCOES: Record<"saida" | "entrada", { valor: RotuloDeReclassificacao; rotulo: string; exigeInvestimento: boolean }[]> = {
   saida: [{ valor: "transferencia_para_investimento", rotulo: "Transferência para investimento", exigeInvestimento: false }, { valor: "imposto", rotulo: "Imposto da posição", exigeInvestimento: true }, { valor: "custo", rotulo: "Custo da posição", exigeInvestimento: true }],
@@ -48,7 +49,7 @@ export function useAcaoDeReclassificar(transacaoId: string | null | undefined, d
   return {
     item,
     dialogo: transacaoId ? <>
-      {mensagem && !aberto && <p role="alert">{mensagem}</p>}
+      {mensagem && !aberto && <p role="alert" className={estilosDaLinha.erroDaAcao}>{mensagem}</p>}
       <Dialogo
         aberto={aberto}
         titulo={`Reclassificar ${descricao}`}

@@ -4,6 +4,7 @@ import { ErroDaApiCliente, MENSAGEM_SEM_RESPOSTA } from "../../api/cliente";
 import { useConsultarImpactoDaReversao, useDesfazerClassificacaoImportada } from "../../api/consultas";
 import { DialogoDeConfirmacao } from "../DialogoDeConfirmacao/DialogoDeConfirmacao";
 import type { ItemDoMenu } from "../MenuDeAcoes/MenuDeAcoes";
+import estilos from "./Transacoes.module.css";
 
 export function useAcaoDeDesfazerClassificacao(transacaoId: string | null | undefined, descricao: string, aoConcluir?: () => void) {
   const [impacto, definirImpacto] = useState<import("../../api/tipos").ImpactoDaReversao>();
@@ -24,7 +25,7 @@ export function useAcaoDeDesfazerClassificacao(transacaoId: string | null | unde
   return {
     item,
     dialogo: transacaoId ? <>
-      {mensagem && !aberto && <p role="alert">{mensagem}</p>}
+      {mensagem && !aberto && <p role="alert" className={estilos.erroDaAcao}>{mensagem}</p>}
       <DialogoDeConfirmacao
         aberto={aberto}
         titulo={`Desfazer classificação de ${descricao}?`}

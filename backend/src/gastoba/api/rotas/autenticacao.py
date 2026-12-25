@@ -13,6 +13,8 @@ from gastoba.api.dependencias import (
     obter_credencial,
     obter_entrar_com_senha,
     obter_sair_da_sessao,
+    obter_sair_dos_outros_aparelhos,
+    obter_trocar_senha,
     obter_usuario_atual,
     obter_verificar_gestao_de_investimentos,
 )
@@ -22,6 +24,7 @@ from gastoba.api.esquemas import (
     PerfilResposta,
     RespostaDeErro,
     SessaoResposta,
+    TrocarSenhaRequisicao,
     UsuarioResposta,
     aparencia_para_resposta,
 )
@@ -30,6 +33,8 @@ from gastoba.application.cadastrar_usuario import CadastrarUsuario
 from gastoba.application.consultar_aparencia import ConsultarAparencia
 from gastoba.application.entrar_com_senha import EntrarComSenha
 from gastoba.application.sair_da_sessao import SairDaSessao
+from gastoba.application.sair_dos_outros_aparelhos import SairDosOutrosAparelhos
+from gastoba.application.trocar_senha import TrocarSenha
 from gastoba.application.verificar_gestao_de_investimentos import VerificarGestaoDeInvestimentos
 from gastoba.domain.usuario import Usuario
 from gastoba.infrastructure.configuracoes import Configuracoes
@@ -121,6 +126,37 @@ def sair(
     resposta = Response(status_code=status.HTTP_204_NO_CONTENT)
     _apagar_cookie(resposta, configuracoes)
     return resposta
+
+
+@roteador.post(
+    "/sair-dos-outros-aparelhos",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={401: _ERRO, 403: _ERRO},
+)
+def sair_dos_outros_aparelhos(
+    credencial: Annotated[Credencial, Depends(obter_credencial)],
+    autenticacao: Annotated[Autenticacao, Depends(obter_autenticacao_de_sessao)],
+    caso_de_uso: Annotated[SairDosOutrosAparelhos, Depends(obter_sair_dos_outros_aparelhos)],
+) -> None:
+    caso_de_uso.executar(autenticacao.usuario.id, credencial.token)
+
+
+@roteador.put(
+    "/senha",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses={401: _ERRO, 403: _ERRO, 422: _ERRO, 429: _ERRO},
+)
+def trocar_senha(
+    requisicao: TrocarSenhaRequisicao,
+    credencial: Annotated[Credencial, Depends(obter_credencial)],
+    autenticacao: Annotated[Autenticacao, Depends(obter_autenticacao_de_sessao)],
+    caso_de_uso: Annotated[TrocarSenha, Depends(obter_trocar_senha)],
+) -> None:
+    caso_de_uso.executar(
+        autenticacao.usuario.id, credencial.token, requisicao.senha_atual, requisicao.senha_nova
+    )
 
 
 @roteador.get("/eu", response_model=PerfilResposta, responses={401: _ERRO, 403: _ERRO})

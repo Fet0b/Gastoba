@@ -28,6 +28,7 @@ class AlterarOperacao:
         custos: Dinheiro | None = None,
     ) -> Operacao:
         with self._unidade_de_trabalho as uow:
+            uow.usuarios.bloquear(usuario_id)
             atual = uow.operacoes.obter(usuario_id, operacao_id)
             if atual is None:
                 raise OperacaoNaoEncontrada("Operação não encontrada.")

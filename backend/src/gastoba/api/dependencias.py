@@ -120,7 +120,9 @@ from gastoba.application.revisar_gasto_legado import RevisarGastoLegado
 from gastoba.application.revisar_recorrencia_legada import RevisarRecorrenciaLegada
 from gastoba.application.revogar_chave_de_api import RevogarChaveDeApi
 from gastoba.application.sair_da_sessao import SairDaSessao
+from gastoba.application.sair_dos_outros_aparelhos import SairDosOutrosAparelhos
 from gastoba.application.sincronizar_contas_bancarias import SincronizarContasBancarias
+from gastoba.application.trocar_senha import TrocarSenha
 from gastoba.application.verificar_gestao_de_investimentos import VerificarGestaoDeInvestimentos
 from gastoba.application.verificar_saude import VerificarSaude
 from gastoba.domain.chave_de_api import EscopoDaChave
@@ -305,15 +307,18 @@ def obter_excluir_ganho(unidade_de_trabalho: UnidadeDeTrabalhoPropria) -> Exclui
     return ExcluirGanho(unidade_de_trabalho)
 
 
+def _email_do_dono_da_importacao(configuracoes: Configuracoes) -> Email | None:
+    try:
+        return Email.de_texto(configuracoes.pluggy_email_do_dono or "")
+    except EmailInvalido:
+        return None
+
+
 def e_dono_da_importacao(configuracoes: Configuracoes, usuario: Usuario) -> bool:
     """A importação está ligada e a pessoa é a dona dela (o plano gratuito é de uso pessoal)."""
     if not configuracoes.importacao_ativa or usuario.email is None:
         return False
-    try:
-        dono = Email.de_texto(configuracoes.pluggy_email_do_dono or "")
-    except EmailInvalido:
-        return False
-    return usuario.email == dono
+    return usuario.email == _email_do_dono_da_importacao(configuracoes)
 
 
 def obter_dono_da_importacao(
@@ -492,7 +497,12 @@ def obter_cadastrar_usuario(
     hasher: HasherDaApp,
     configuracoes: ConfiguracoesDaApp,
 ) -> CadastrarUsuario:
-    return CadastrarUsuario(unidade_de_trabalho, hasher, configuracoes.cadastro_aberto)
+    return CadastrarUsuario(
+        unidade_de_trabalho,
+        hasher,
+        configuracoes.cadastro_aberto,
+        email_reservado=_email_do_dono_da_importacao(configuracoes),
+    )
 
 
 def obter_entrar_com_senha(
@@ -517,6 +527,20 @@ def obter_sair_da_sessao(
     unidade_de_trabalho: UnidadeDeTrabalhoPropria, relogio: RelogioDaApp
 ) -> SairDaSessao:
     return SairDaSessao(unidade_de_trabalho, relogio)
+
+
+def obter_sair_dos_outros_aparelhos(
+    unidade_de_trabalho: UnidadeDeTrabalhoPropria,
+) -> SairDosOutrosAparelhos:
+    return SairDosOutrosAparelhos(unidade_de_trabalho)
+
+
+def obter_trocar_senha(
+    unidade_de_trabalho: UnidadeDeTrabalhoPropria,
+    hasher: HasherDaApp,
+    limitador: Annotated[LimitadorDeTentativas, Depends(obter_limitador_de_tentativas)],
+) -> TrocarSenha:
+    return TrocarSenha(unidade_de_trabalho, hasher, limitador)
 
 
 def obter_criar_chave_de_api(
