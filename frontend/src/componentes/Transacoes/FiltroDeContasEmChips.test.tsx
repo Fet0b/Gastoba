@@ -5,8 +5,8 @@ import type { Conta } from "../../api/tipos";
 import { FiltroDeContasEmChips } from "./FiltroDeContasEmChips";
 
 const CONTAS: Conta[] = [
-  { id: "c1", nome: "Carteira", saldo: "10.00", origem: "manual", tipo: "corrente" },
-  { id: "c2", nome: "Nubank", saldo: "20.00", origem: "manual", tipo: "corrente" },
+  { id: "c1", nome: "Carteira", saldo: "10.00", origem: "manual", tipo: "corrente", rotulo: "Carteira", apelido: null, nome_no_banco: null, final_do_numero: null },
+  { id: "c2", nome: "Nubank", saldo: "20.00", origem: "manual", tipo: "corrente", rotulo: "Nubank", apelido: null, nome_no_banco: null, final_do_numero: null },
 ];
 
 function grupo(): HTMLElement {
