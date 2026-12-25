@@ -10,10 +10,16 @@ from gastoba.application.aceitar_transacao_importada_dividida import (
 )
 from gastoba.application.aprovar_tratamentos_de_aporte import AprovarTratamentosDeAporte
 from gastoba.application.classificar_transferencia import ClassificarTransferencia
+from gastoba.application.consultar_impacto_da_reversao import ConsultarImpactoDaReversao
+from gastoba.application.desfazer_classificacao_de_investimento import (
+    DesfazerClassificacaoDeInvestimento,
+)
+from gastoba.application.desfazer_classificacao_importada import DesfazerClassificacaoImportada
 from gastoba.application.desfazer_tratamento_de_aporte import DesfazerTratamentoDeAporte
 from gastoba.application.excluir_aporte_sem_investimento import ExcluirAporteSemInvestimento
 from gastoba.application.ignorar_transacao_importada import IgnorarTransacaoImportada
 from gastoba.application.mesclar_aporte_sem_investimento import MesclarAporteSemInvestimento
+from gastoba.application.reclassificar_transacao_importada import ReclassificarTransacaoImportada
 from gastoba.domain.categoria import CategoriaDoGasto
 from gastoba.domain.conta import Conta, OrigemDaConta, PapelDaConta
 from gastoba.domain.dinheiro import Dinheiro
@@ -189,3 +195,67 @@ def test_parte_irma_de_uma_divisao_nao_impede_o_desfazer(cenario):
     cenario.desfazer(tratamento)
 
     assert cenario.aportes() == [15000, 15000]
+
+
+def _versao(cenario) -> str:
+    consulta = ConsultarImpactoDaReversao(cenario.uow())
+    return consulta.executar(cenario.usuario.id, cenario.transacao.id).versao
+
+
+def _desfazer_pela_transacao(cenario, _aporte):
+    DesfazerClassificacaoImportada(cenario.uow()).executar(
+        cenario.usuario.id, cenario.transacao.id, versao_esperada=_versao(cenario)
+    )
+
+
+def _reclassificar(cenario, _aporte):
+    ReclassificarTransacaoImportada(cenario.uow()).executar(
+        cenario.usuario.id,
+        cenario.transacao.id,
+        "gasto",
+        categoria=CategoriaDoGasto.LAZER,
+        versao_esperada=_versao(cenario),
+    )
+
+
+def _desfazer_pelo_movimento(cenario, aporte):
+    DesfazerClassificacaoDeInvestimento(cenario.uow()).executar(
+        cenario.usuario.id, aporte.id, caixa_de_entrada_disponivel=True
+    )
+
+
+def _excluir_sem_aprovar(cenario, aporte):
+    return cenario.excluir(aporte, aprovar=False)
+
+
+def _manter_o_aporte_numa_mescla(cenario, aporte):
+    """O aporte da transação é o que fica: outro, repetido, é mesclado nele."""
+    repetido = MovimentoDeInvestimento(
+        cenario.contas[0].id, TipoDeMovimento.APORTE, Dinheiro(30000), "Aplicação em CDB", DIA
+    )
+    with cenario.uow() as uow:
+        uow.movimentos_de_investimento.adicionar(repetido)
+        uow.commit()
+    return MesclarAporteSemInvestimento(cenario.uow(), Relogio()).executar(
+        cenario.usuario.id, repetido.id, aporte.id
+    )
+
+
+@pytest.mark.parametrize("tratar", [_excluir_sem_aprovar, _manter_o_aporte_numa_mescla])
+@pytest.mark.parametrize(
+    "desfazer", [_desfazer_pela_transacao, _reclassificar, _desfazer_pelo_movimento]
+)
+def test_com_tratamento_ativo_a_classificacao_so_sai_depois_dele(cenario, tratar, desfazer):
+    aporte = cenario.aceitar_como_aporte()
+    tratamento = tratar(cenario, aporte)
+    antes = cenario.aportes(), cenario.estado()
+
+    with pytest.raises(MovimentoNaoDesfazivel, match="Desfaça o tratamento"):
+        desfazer(cenario, aporte)
+
+    assert (cenario.aportes(), cenario.estado()) == antes
+    cenario.desfazer(tratamento)
+    desfazer(cenario, aporte)
+    assert cenario.estado() != EstadoDaTransacaoImportada.IGNORADA
+    with cenario.uow() as uow:
+        assert not uow.movimentos_de_investimento.obter(cenario.usuario.id, aporte.id)

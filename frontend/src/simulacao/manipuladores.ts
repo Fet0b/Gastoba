@@ -3135,6 +3135,7 @@ function reverterGrupoSimulado(transacao: TransacaoImportadaGuardada, movimentos
   const bloqueado = (mensagem: string) => new ErroSimulado(409, "movimento_nao_desfazivel", mensagem);
   const grupo = [...gastosDoGrupo, ...ganhosDoGrupo, ...movimentos];
   if(reaplicacoesSimuladas.some(r=>movimentos.some(m=>m.id===r.aporte_id||m.id===r.resgate_id))) throw bloqueado("Desfaça primeiro a reaplicação vinculada a este movimento.");
+  if (movimentos.some(m => tratamentosDeAporteSimulados.has(m.id) || [...tratamentosDeAporteSimulados.values()].some(t => t.mantido_id === m.id))) throw bloqueado("Um aporte desta transação foi excluído ou mesclado. Desfaça o tratamento antes. Nada foi alterado.");
   if (movimentosSimulados.some(m => m.movimento_relacionado_id && movimentos.some(p => p.id === m.movimento_relacionado_id) && !movimentos.some(p => p.id === m.id))) throw bloqueado("Desfaça primeiro os custos ou impostos ligados a esta operação.");
   if (transacao.estado !== "aceita") throw bloqueado("A transação de origem já não está aceita. Nada foi alterado.");
   if (!saldoEDoBanco(encontrarConta(transacao.conta_id))) throw bloqueado("Só uma transação de conta bancária conectada pode voltar à caixa de entrada.");

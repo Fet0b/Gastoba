@@ -83,6 +83,7 @@ Erros de validação da requisição trazem também `detalhes`, sem ecoar o valo
 | Associar movimento que já tem investimento | 409 | `movimento_ja_associado` |
 | Desfazer movimento sem origem segura, com caixa indisponível, ou usar o DELETE para origem diferente de saldo inicial | 409 | `movimento_nao_desfazivel` |
 | Desfazer o tratamento de um aporte cuja transação já tem outra classificação (lançamento, transferência, ligação da bolsa ou descarte) | 409 | `movimento_nao_desfazivel` |
+| Desfazer ou reclassificar uma transação cujo aporte foi excluído, mesclado ou mantido numa mescla, sem desfazer o tratamento antes | 409 | `movimento_nao_desfazivel` |
 | Texto livre (nome de conta, de pessoa ou de chave; descrição) com caractere de controle ou surrogado solto | 422 | `requisicao_invalida` |
 | Desfazer transação dividida sem confirmar a divisão inteira | 409 | `divisao_exige_confirmacao` |
 | Realocação inexistente ou de outro investimento | 404 | `realocacao_nao_encontrada` |

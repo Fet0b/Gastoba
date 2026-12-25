@@ -136,6 +136,12 @@ def reverter_grupo(
     uow.reaplicacoes_de_resgates.bloquear(usuario_id)
     if any(uow.reaplicacoes_de_resgates.para_movimento(usuario_id, m.id) for m in movimentos):
         raise MovimentoNaoDesfazivel("Desfaça primeiro a reaplicação vinculada a este movimento.")
+    tratamentos = uow.tratamentos.dos_movimentos(usuario_id, [m.id for m in movimentos])
+    if any(t.ativo for t in tratamentos):
+        raise MovimentoNaoDesfazivel(
+            "Um aporte desta transação foi excluído ou mesclado. "
+            "Desfaça o tratamento antes. Nada foi alterado."
+        )
     reservar_reversao(uow, transacao)
     grupo = [*gastos, *ganhos, *movimentos]
     relacionados = uow.movimentos_de_investimento.listar_relacionados(
@@ -210,6 +216,9 @@ def reverter_grupo(
         uow.gastos.remover(gasto.id)
     for ganho in ganhos:
         uow.ganhos.remover(ganho.id)
+    # O tratamento já desfeito aponta para o movimento e sai junto com ele.
+    for tratamento in tratamentos:
+        uow.tratamentos.remover(usuario_id, tratamento.id)
     for parte in movimentos:
         uow.movimentos_de_investimento.excluir(parte.id)
     transacao.reabrir()

@@ -1504,6 +1504,18 @@ class RepositorioDeTratamentosEmMemoria:
             None,
         )
 
+    def dos_movimentos(self, usuario_id, movimento_ids):
+        return [
+            t
+            for t in self._estado.tratamentos.values()
+            if (t.movimento_id in movimento_ids or t.mesclado_em_id in movimento_ids)
+            and self._meu(usuario_id, t)
+        ]
+
+    def remover(self, usuario_id, tratamento_id):
+        if self.obter(usuario_id, tratamento_id):
+            del self._estado.tratamentos[tratamento_id]
+
     def listar(self, usuario_id):
         return sorted(
             (t for t in self._estado.tratamentos.values() if self._meu(usuario_id, t)),
