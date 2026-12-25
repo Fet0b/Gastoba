@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from gastoba.api.cabecalhos import CABECALHOS_DE_SEGURANCA
 from gastoba.domain.excecoes import (
     AcessoNegado,
     AparenciaInvalida,
@@ -248,7 +249,13 @@ def _tratar_requisicao_invalida(_request: Request, excecao: Exception) -> JSONRe
 
 def _tratar_erro_inesperado(_request: Request, _excecao: Exception) -> JSONResponse:
     # Sem stack trace nem a mensagem da exceção no corpo (Art. V.4).
-    return _resposta_de_erro(status.HTTP_500_INTERNAL_SERVER_ERROR, "erro_interno", "Erro interno.")
+    # Este tratador roda por fora do middleware dos cabeçalhos, então ele mesmo os põe.
+    return _resposta_de_erro(
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        "erro_interno",
+        "Erro interno.",
+        cabecalhos=CABECALHOS_DE_SEGURANCA,
+    )
 
 
 def registrar_tratadores_de_erro(app: FastAPI) -> None:
