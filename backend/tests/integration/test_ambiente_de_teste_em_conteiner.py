@@ -6,6 +6,8 @@ Não dependem do Docker: conferem os arquivos.
 import re
 from pathlib import Path
 
+import pytest
+
 BACKEND = Path(__file__).resolve().parents[2]
 DOCKERFILE_DE_PRODUCAO = (BACKEND / "Dockerfile").read_text(encoding="utf-8")
 DOCKERFILE_DE_TESTE = (BACKEND / "Dockerfile.teste").read_text(encoding="utf-8")
@@ -33,3 +35,10 @@ def test_a_imagem_de_teste_roda_sem_privilegios_e_nao_leva_a_variavel_de_teste()
     assert "GASTOBA_AMBIENTE_DE_TESTE" not in DOCKERFILE_DE_TESTE  # vem só de quem sobe o teste
     assert "/dados-de-teste" in DOCKERFILE_DE_TESTE
 
+
+@pytest.mark.parametrize("dockerfile", [DOCKERFILE_DE_PRODUCAO, DOCKERFILE_DE_TESTE])
+def test_as_imagens_nao_confiam_no_endereco_que_qualquer_um_informa(dockerfile):
+    codigo = _sem_comentarios(dockerfile)
+    assert "--proxy-headers" in codigo
+    assert "--forwarded-allow-ips" not in codigo
+    assert "FORWARDED_ALLOW_IPS" not in codigo

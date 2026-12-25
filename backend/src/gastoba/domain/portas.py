@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -608,6 +608,10 @@ class RepositorioDeSessoes(Protocol):
 
     def revogar(self, id: UUID) -> None: ...
 
+    def revogar_do_usuario(self, usuario_id: UUID, exceto: str | None = None) -> None:
+        """Revoga as sessões da pessoa, menos a do hash ``exceto``, se informado."""
+        ...
+
 
 class RepositorioDeChavesDeApi(Protocol):
     def adicionar(self, chave: ChaveDeApi) -> None: ...
@@ -929,8 +933,10 @@ class Relogio(Protocol):
 class LimitadorDeTentativas(Protocol):
     """Limita tentativas de entrar por chave (ex.: ``email:<e-mail>``, ``origem:<ip>``)."""
 
-    def registrar_tentativa(self, chaves: Sequence[str]) -> None:
+    def registrar_tentativa(self, folgas: Mapping[str, int]) -> None:
         """Conta uma tentativa para cada chave, de forma atômica.
+
+        O valor é a folga da chave: quantas vezes o limite configurado ela aceita na janela.
 
         Levanta ``MuitasTentativas``, sem contar nada, se alguma chave já atingiu o limite.
         """

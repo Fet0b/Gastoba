@@ -17,7 +17,7 @@ class Configuracoes(BaseSettings):
     duracao_da_sessao_horas: PositiveInt = 12
     # Cookie de sessão com Secure; o servidor caseiro servido por HTTP na VPN usa False.
     cookie_seguro: bool = True
-    # Falhas de login aceitas por e-mail e por IP em 15 minutos, antes do 429.
+    # Falhas de login aceitas para o mesmo e-mail e IP em 15 minutos, antes do 429.
     tentativas_de_login: PositiveInt = 5
     # De quanto em quanto tempo a API gera os gastos e ganhos das recorrências; 0 desliga.
     intervalo_de_recorrencias_minutos: NonNegativeInt = 60

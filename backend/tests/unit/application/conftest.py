@@ -1,5 +1,5 @@
 import copy
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from types import TracebackType
@@ -1184,6 +1184,11 @@ class RepositorioDeSessoesEmMemoria:
     def revogar(self, id: UUID) -> None:
         self._estado.sessoes[id].revogar()
 
+    def revogar_do_usuario(self, usuario_id: UUID, exceto: str | None = None) -> None:
+        for sessao in self._estado.sessoes.values():
+            if sessao.usuario_id == usuario_id and sessao.hash_do_segredo != exceto:
+                sessao.revogar()
+
 
 class RepositorioDeChavesDeApiEmMemoria:
     """Satisfaz a porta RepositorioDeChavesDeApi."""
@@ -1720,15 +1725,15 @@ class LimitadorDeTentativasFalso:
     """Satisfaz a porta LimitadorDeTentativas; registra as chamadas e bloqueia sob comando."""
 
     def __init__(self) -> None:
-        self.tentativas: list[tuple[str, ...]] = []
+        self.tentativas: list[dict[str, int]] = []
         self.zeradas: list[str] = []
         self.descontadas: list[str] = []
         self.bloqueado = False
 
-    def registrar_tentativa(self, chaves: Sequence[str]) -> None:
+    def registrar_tentativa(self, folgas: Mapping[str, int]) -> None:
         if self.bloqueado:
             raise MuitasTentativas(60)
-        self.tentativas.append(tuple(chaves))
+        self.tentativas.append(dict(folgas))
 
     def zerar(self, chave: str) -> None:
         self.zeradas.append(chave)

@@ -300,6 +300,11 @@ class EntrarRequisicao(BaseModel):
     senha: str
 
 
+class TrocarSenhaRequisicao(BaseModel):
+    senha_atual: str
+    senha_nova: str
+
+
 class UsuarioResposta(BaseModel):
     id: UUID
     email: str | None

@@ -122,11 +122,13 @@ def test_email_ou_senha_fora_do_formato_dao_credenciais_invalidas_sem_hash(
 # Limite de tentativas
 
 
-def test_cada_tentativa_conta_para_o_email_normalizado_e_para_a_origem(entrar, limitador):
+def test_cada_tentativa_conta_para_o_par_e_com_folga_para_o_email_e_a_origem(entrar, limitador):
     with pytest.raises(CredenciaisInvalidas):
         entrar.executar(email=" ANA@x.com", senha="senha-errada", origem="10.0.0.7")
 
-    assert limitador.tentativas == [("email:ana@x.com", "origem:10.0.0.7")]
+    assert limitador.tentativas == [
+        {"par:ana@x.com|10.0.0.7": 1, "email:ana@x.com": 20, "origem:10.0.0.7": 5}
+    ]
     assert limitador.zeradas == []
     assert limitador.descontadas == []
 
@@ -135,24 +137,25 @@ def test_sem_origem_conta_so_o_email(entrar, limitador):
     with pytest.raises(CredenciaisInvalidas):
         entrar.executar(email="ana@x.com", senha="senha-errada")
 
-    assert limitador.tentativas == [("email:ana@x.com",)]
+    assert limitador.tentativas == [{"par:ana@x.com|": 1, "email:ana@x.com": 20}]
 
 
 def test_email_fora_do_formato_conta_so_a_origem(entrar, limitador):
     with pytest.raises(CredenciaisInvalidas):
         entrar.executar(email="sem-arroba", senha="senha-correta", origem="10.0.0.7")
 
-    assert limitador.tentativas == [("origem:10.0.0.7",)]
+    assert limitador.tentativas == [{"origem:10.0.0.7": 5}]
 
 
-def test_sucesso_zera_o_email_e_desconta_a_tentativa_da_origem(entrar, limitador, semear_usuario):
+def test_sucesso_zera_o_par_e_desconta_a_tentativa_do_email_e_da_origem(
+    entrar, limitador, semear_usuario
+):
     semear_usuario()
 
     entrar.executar(email="ana@x.com", senha="senha-correta", origem="10.0.0.7")
 
-    assert limitador.tentativas == [("email:ana@x.com", "origem:10.0.0.7")]
-    assert limitador.zeradas == ["email:ana@x.com"]
-    assert limitador.descontadas == ["origem:10.0.0.7"]
+    assert limitador.zeradas == ["par:ana@x.com|10.0.0.7"]
+    assert limitador.descontadas == ["email:ana@x.com", "origem:10.0.0.7"]
 
 
 def test_bloqueado_recusa_sem_hash_nem_sessao_mesmo_com_a_senha_certa(

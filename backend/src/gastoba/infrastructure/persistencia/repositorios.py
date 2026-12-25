@@ -1878,6 +1878,12 @@ class RepositorioDeSessoesSqlAlchemy:
             update(SessaoModelo).where(SessaoModelo.id == id).values(revogada=True)
         )
 
+    def revogar_do_usuario(self, usuario_id: UUID, exceto: str | None = None) -> None:
+        consulta = update(SessaoModelo).where(SessaoModelo.usuario_id == usuario_id)
+        if exceto is not None:
+            consulta = consulta.where(SessaoModelo.hash_do_segredo != exceto)
+        self._sessao.execute(consulta.values(revogada=True))
+
 
 class RepositorioDeChavesDeApiSqlAlchemy:
     """Satisfaz a porta RepositorioDeChavesDeApi; só o hash do segredo chega ao banco."""

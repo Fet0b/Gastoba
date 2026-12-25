@@ -225,7 +225,7 @@ def test_email_inexistente_e_senha_errada_tem_a_mesma_resposta(cliente, autentic
 # Limite de tentativas
 
 
-def test_cinco_falhas_por_email_bloqueiam_com_429_e_retry_after(cliente, autenticar):
+def test_cinco_falhas_do_mesmo_email_e_ip_bloqueiam_com_429_e_retry_after(cliente, autenticar):
     autenticar()
     for _ in range(5):
         assert _entrar(cliente, senha="senha-errada-1").status_code == 401
@@ -238,9 +238,63 @@ def test_cinco_falhas_por_email_bloqueiam_com_429_e_retry_after(cliente, autenti
     assert "ana@x.com" not in erro["mensagem"]
 
 
-def test_cinco_falhas_por_ip_bloqueiam_outros_emails(cliente, autenticar):
+def _de_outro_ip(cliente, ip):
+    return TestClient(cliente.app, base_url="http://localhost", client=(ip, 50000))
+
+
+def test_quem_erra_a_senha_de_outra_pessoa_nao_a_impede_de_entrar(cliente, autenticar):
+    autenticar()
+    quem_erra = _de_outro_ip(cliente, "203.0.113.9")
+    for _ in range(5):
+        assert _entrar(quem_erra, senha="senha-errada-1").status_code == 401
+    assert _entrar(quem_erra).status_code == 429
+
+    assert _entrar(cliente).status_code == 200
+
+
+def test_cinco_falhas_no_mesmo_ip_nao_bloqueiam_quem_divide_a_rede(cliente, autenticar):
     autenticar()
     for indice in range(5):
+        assert _entrar(cliente, email=f"pessoa{indice}@x.com").status_code == 401
+
+    assert _entrar(cliente).status_code == 200
+
+
+def test_um_email_atacado_de_muitos_ips_tem_teto(cliente, autenticar):
+    autenticar()
+    for indice in range(100):
+        ip = _de_outro_ip(cliente, f"203.0.113.{indice}")
+        assert _entrar(ip, senha="senha-errada-1").status_code == 401
+
+    resposta = _entrar(_de_outro_ip(cliente, "198.51.100.1"), senha="senha-errada-1")
+
+    _confere_erro(resposta, 429, "muitas_tentativas")
+
+
+def test_enderecos_de_um_mesmo_bloco_ipv6_contam_como_uma_origem(cliente, autenticar):
+    autenticar()
+    for indice in range(25):
+        quem_erra = _de_outro_ip(cliente, f"2001:db8:1:2::{indice:x}")
+        assert _entrar(quem_erra, email=f"pessoa{indice}@x.com").status_code == 401
+
+    vizinho = _de_outro_ip(cliente, "2001:db8:1:2:ffff::1")
+    _confere_erro(_entrar(vizinho), 429, "muitas_tentativas")
+    assert _entrar(_de_outro_ip(cliente, "2001:db8:1:3::1")).status_code == 200
+
+
+def test_ipv4_mapeado_em_ipv6_e_o_proprio_ipv4(cliente, autenticar):
+    autenticar()
+    quem_erra = _de_outro_ip(cliente, "203.0.113.9")
+    for _ in range(5):
+        assert _entrar(quem_erra, senha="senha-errada-1").status_code == 401
+
+    mapeado = _de_outro_ip(cliente, "::ffff:203.0.113.9")
+    _confere_erro(_entrar(mapeado), 429, "muitas_tentativas")
+
+
+def test_muitas_falhas_por_ip_bloqueiam_outros_emails(cliente, autenticar):
+    autenticar()
+    for indice in range(25):
         assert _entrar(cliente, email=f"pessoa{indice}@x.com").status_code == 401
 
     resposta = _entrar(cliente)
@@ -248,15 +302,15 @@ def test_cinco_falhas_por_ip_bloqueiam_outros_emails(cliente, autenticar):
     _confere_erro(resposta, 429, "muitas_tentativas")
 
 
-def test_sucesso_zera_o_contador_do_email(cliente, autenticar):
+def test_sucesso_zera_o_contador_do_par(cliente, autenticar):
     autenticar()
     for _ in range(4):
         _entrar(cliente, senha="senha-errada-1")
     assert _entrar(cliente).status_code == 200
-    # O IP ainda guarda as 4 falhas; a tentativa certa foi descontada.
-    resposta = _entrar(cliente, senha="senha-errada-1")
+    for _ in range(5):
+        resposta = _entrar(cliente, senha="senha-errada-1")
+        _confere_erro(resposta, 401, "credenciais_invalidas")
 
-    _confere_erro(resposta, 401, "credenciais_invalidas")
     _confere_erro(_entrar(cliente, senha="senha-errada-1"), 429, "muitas_tentativas")
 
 
@@ -461,3 +515,90 @@ def test_cookie_do_login_e_aceito_nas_requisicoes_seguintes(configuracoes_teste)
             "/contas", json={"nome": "Nubank"}, headers={"X-Gastoba-Requisicao": "1"}
         )
         assert criada.status_code == 201
+
+
+# PUT /auth/senha e POST /auth/sair-dos-outros-aparelhos
+
+SENHA_NOVA = "senha-nova-de-teste-2"
+
+
+def _outra_sessao(cliente) -> dict[str, str]:
+    sessao = {"Authorization": f"Bearer {_entrar(cliente).json()['token']}"}
+    cliente.cookies.clear()
+    return sessao
+
+
+def _trocar(cliente, sessao, atual=SENHA_DE_TESTE, nova=SENHA_NOVA):
+    return cliente.put(
+        "/auth/senha", json={"senha_atual": atual, "senha_nova": nova}, headers=sessao
+    )
+
+
+def test_trocar_a_senha_encerra_as_outras_sessoes_e_so_a_nova_entra(cliente, autenticar):
+    sessao = autenticar()
+    outra = _outra_sessao(cliente)
+    de_outra_pessoa = autenticar(email="bia@x.com", nome="Bia")
+
+    assert _trocar(cliente, sessao).status_code == 204
+
+    assert cliente.get("/auth/eu", headers=sessao).status_code == 200
+    assert cliente.get("/auth/eu", headers=outra).status_code == 401
+    assert cliente.get("/auth/eu", headers=de_outra_pessoa).status_code == 200
+    assert _entrar(cliente).status_code == 401
+    assert _entrar(cliente, senha=SENHA_NOVA).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("atual", "nova", "codigo"),
+    [
+        ("senha-errada-1", SENHA_NOVA, "senha_atual_incorreta"),
+        ("curta", SENHA_NOVA, "senha_atual_incorreta"),
+        (SENHA_DE_TESTE, "curta", "senha_invalida"),
+    ],
+)
+def test_troca_recusada_nao_muda_a_senha_nem_encerra_sessoes(
+    cliente, autenticar, atual, nova, codigo
+):
+    sessao = autenticar()
+    outra = _outra_sessao(cliente)
+
+    _confere_erro(_trocar(cliente, sessao, atual, nova), 422, codigo)
+
+    assert cliente.get("/auth/eu", headers=outra).status_code == 200
+    assert _entrar(cliente).status_code == 200
+
+
+def test_erros_da_senha_atual_bloqueiam_so_a_sessao_que_errou(cliente, autenticar):
+    sessao = autenticar()
+    quem_errou = _outra_sessao(cliente)
+    for _ in range(5):
+        assert _trocar(cliente, quem_errou, atual="senha-errada-1").status_code == 422
+
+    _confere_erro(_trocar(cliente, quem_errou), 429, "muitas_tentativas")
+    assert _trocar(cliente, sessao).status_code == 204
+
+
+def test_sair_dos_outros_aparelhos_mantem_so_a_sessao_que_pediu(cliente, autenticar):
+    sessao = autenticar()
+    outra = _outra_sessao(cliente)
+    de_outra_pessoa = autenticar(email="bia@x.com", nome="Bia")
+
+    resposta = cliente.post("/auth/sair-dos-outros-aparelhos", headers=sessao)
+
+    assert resposta.status_code == 204
+    assert cliente.get("/auth/eu", headers=sessao).status_code == 200
+    assert cliente.get("/auth/eu", headers=outra).status_code == 401
+    assert cliente.get("/auth/eu", headers=de_outra_pessoa).status_code == 200
+
+
+def test_chave_de_api_nao_troca_a_senha_nem_encerra_sessoes(cliente, autenticar):
+    sessao = autenticar()
+    criada = cliente.post(
+        "/chaves-de-api", json={"nome": "script", "escopo": "escrita"}, headers=sessao
+    ).json()
+    chave = {"Authorization": f"Bearer {criada['segredo']}"}
+
+    _confere_erro(_trocar(cliente, chave), 403, "acesso_negado")
+    _confere_erro(
+        cliente.post("/auth/sair-dos-outros-aparelhos", headers=chave), 403, "acesso_negado"
+    )

@@ -1072,3 +1072,24 @@ def test_iof_e_gasto_na_conta_corrente_e_imposto_de_investimento_na_conta_invest
     # A sugestão de imposto continua nas duas contas.
     sugerida = _por_id_externo(_caixa(c, dono), "IOF sobre aplicação")
     assert sugerida["tipo_de_movimento_sugerido"] == "imposto"
+
+
+def test_cadastro_aberto_recusa_o_email_do_dono_como_se_ja_existisse(
+    configuracoes_com_pluggy, provedor
+):
+    configuracoes = configuracoes_com_pluggy.model_copy(update={"cadastro_aberto": True})
+    engine = criar_engine(configuracoes.url_banco)
+    Base.metadata.create_all(engine)
+    engine.dispose()
+    app = criar_app(configuracoes)
+    app.state.hasher_de_senha = HasherDeSenhaScrypt(n=2, r=1, p=1)
+    app.state.provedor_open_finance = provedor
+    corpo = {"nome": "Outra pessoa", "senha": "outra-senha-1234"}
+    with TestClient(app, base_url="http://localhost") as c:
+        outro = c.post("/auth/cadastro", json={**corpo, "email": "outro@x.com"})
+        repetido = c.post("/auth/cadastro", json={**corpo, "email": "outro@x.com"})
+        do_dono = c.post("/auth/cadastro", json={**corpo, "email": " DONO@x.com "})
+
+    assert outro.status_code == 201
+    assert do_dono.status_code == repetido.status_code == 409
+    assert do_dono.json() == repetido.json()
